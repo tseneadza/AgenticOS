@@ -1,3 +1,24 @@
+# ⏹ SESSION 2026-08-09 — OSA ENHANCEMENT PLAN + memory_mcp DESIGN ✅ · idea-capture workflow shipped · CONTINUATION cleaned (208K→24K)
+
+Chat-surface planning + housekeeping with Tony. No app code shipped — docs, a Brain2 capture workflow, and session hygiene.
+
+## Shipped ✅
+- **docs/OSA_ENHANCEMENT_PLAN.md** — five-track backlog (A conversation/routing · B knowledge [web=Phase20 · memory · vault-RAG · domains] · C tasks · D attention · E calendar/email/web). NO reshuffle; **17a stays next**. Commit `5538a09`.
+- **Decisions locked:** shared embedding stack = **MySQL 9.4 native VECTOR** (single store, no chroma); **memory_mcp is its own gated domain** (not the attention profile); v1 scope assumed **dev/project facts only** (personal = v2 flag).
+- **docs/PHASE_B2_B3_MEMORY_RETRIEVAL.md** — shared embeddings (Ollama nomic-embed-text 768-d, config-pinned), `agent_memory` + `vault_chunk` VECTOR(768), memory_mcp caps (recall/list/vault.search auto; remember/update/forget gated + announce + no-secrets fail-closed), 5 slices, `security-verifier` on S3.
+- **Brain2 idea-capture:** `Templates/AgenticOS Feature Idea.md` (ladder incubating→ready→active→in-dev→shipped|parked + `ready_to_process:false` hard gate so process-projects [status:active] never grabs a half-baked note); `01 - Projects/AgenticOS — Idea Inbox.md` (Dataview); first note `OSA - Long-Term Memory & Vault RAG (memory_mcp).md` (incubating).
+- **Cleanup:** CONTINUATION 208K→24K (last 5 live, 41→CONTINUATION_ARCHIVE.md); committed prior residue (Phase19 OsaKit `7f136ce`, launch-hardening verify); dropped 4 junk Memory.md lines; stray raw-processor.log → 06-Archive; Brain2 mirror refreshed (June note → 06-Archive). save-session skill updated with the CONTINUATION/mirror/commit addendum.
+
+## Learned / remember
+- **MySQL is 9.4.0** → native VECTOR + in-DB cosine; no external vector service. No ANN index in 9.4 Community (exact scan fine at scale; ANN = v2 flag).
+- Brain2 `01 - Projects/AgenticOS/CONTINUATION.md` is a **manual mirror** — drifts unless save-session refreshes it (now documented in the skill).
+- Design docs are NOT templated/mirrored uniformly — only GLOSSARY + TCC runbook are deliberately Brain2-mirrored.
+
+## NEXT
+- **17a** still the next build.
+- Promote memory_mcp incubating→active once **v1 scope** (dev-only vs personal) + **embedding model** are confirmed.
+- Open: automate the CONTINUATION-mirror refresh (launchd/workflow) or keep it manual via save-session.
+
 # ⏹ SESSION 2026-08-05 — CodeHome app launches: venv-binding parser fix SHIPPED ✅ (calculator proven) · fleet-wide PATH + registry-venv_path blockers mapped (follow-ups)
 
 Fixed the diagnosed venv-binding bug in the data-driven launch system (Phase 13) and proved
@@ -254,74 +275,6 @@ archive contents before trusting names).
 
 ---
 
-# ⏹ SESSION 2026-07-23 — OSA LOCAL BRAIN DOES MENIAL TASKS ✅ (Ollama :12434 + curated toolset + routing) · NEXT: cloud-down fallback (optional)
-
-Spit-shine session. Tony: (1) OSA should do menial things locally (notes, apps,
-status, mail, texts, dev-status) instead of "out of credits, can't help"; (2)
-local Ollama should run on **:12434** with an app mechanism to keep it up. Both
-delivered + verified LIVE with cloud credits exhausted. Three commits (f22bbfc,
-e63ca9c, 82b70b9), suite **894 green**.
-
-## What shipped
-- **Ollama :12434** (Tony's curated instance — llama3.3/qwen2.5/llama3.1:8b/
-  gpt-oss/qwen3-coder). `settings.yaml agent.ollama_base_url`; `_ensure_ollama_up`
-  startup hook (ensure_ollama_running off the event loop); registered 12434 in
-  the DB `ports` ledger (`SERVICE_PORTS` in seed_port_ledger.py — **port
-  assignments are in MySQL now**, the old hub PORT_ASSIGNMENTS.md is a generated
-  artifact).
-- **Curated local toolset** — `agents/osa_agent.py LOCAL_TOOL_NAMES` (~19 menial
-  tools) bound to LOCAL models; cloud keeps all 29. A 7B crawls/mis-picks with 29
-  schemas (measured ~7s for a 2-tool call vs minutes with 29). `build_tools(only=)`
-  + `build_agent` binds the subset when `_pin_is_local(model_id)`. Sharp tools
-  (run_command/delete/move/search) stay CLOUD-only.
-- **Local-first routing** — `route_turn`: menial → local, web/heavy/sharp
-  (`_HEAVY_HINTS`) → cloud (checked first). Local pins keep menial turns; only
-  web/heavy escalate. Ollama-down still downgrades to cloud.
-- **warm_ollama re-probe fix** — it cached not-ready permanently; a transient
-  first-probe failure stranded ALL local turns on cloud. Now success sticky,
-  not-ready re-probes.
-
-## LIVE proof (cloud credits DEAD)
-"what time is it" → `llama3.2:latest`, route `local`, tool `get_time`, "It's 10:58
-PM EDT." "list my projects" → local, `list_projects`, "You have 28 projects…".
-Fully offline. **Latency:** COLD ~90s → fixed with a startup PRELOAD (commit
-a5108d7: `_ensure_ollama_up` warms the effective local model, verified "ollama
-preload llama3.2:latest: ok"). WARM ~20s (get_time) to ~50s (list_projects, big
-tool output) — inherent to the 3B pin. FOLLOW-UP if wanted: pin a faster local
-model (qwen2.5:7b?), trim tool-output size, or shrink the local toolset further.
-
-## Gotchas paid
-- CLAUDE.md #1/#10: a **stray pre-change sidecar held :5130**, so every
-  `agentic-gui restart`/`kickstart` no-op'd (new instance saw the port taken and
-  exited) and served STALE code for ~5 test fires. Fix: `pkill -9 -f "python -m
-  gui.sidecar"` → `launchctl kickstart -k`. ALWAYS confirm the :5130 owner's
-  start-time after a restart when behavior looks stale.
-- Richer :12434 model set broke 2 discovery-coupled tests (bare "llama"/"opus"
-  now resolve) — made hermetic.
-
-## ▶ NEXT — cloud-down fallback (Part C of "Both") — OPTIONAL, reassess value
-Original plan: when a CLOUD-routed turn fails on a billing/auth error, retry on a
-local model before the friendly message. But with local-first routing now live,
-menial tasks never hit cloud — so the "out of credits" message ONLY shows for
-genuine **web/heavy** turns, which local can't do well anyway (no web browsing).
-So Part C is now lower-value + risks a weak local model hallucinating a "web"
-answer. RECOMMEND: confirm with Tony whether he still wants it, or whether the
-current graceful message ("…local brain is still here for anything that doesn't
-need the web") is the right behavior for web turns. Design sketched in api_osa
-(`_classify_api_error` already detects the errors; add `_local_fallback_reply`).
-
-## Human items (unchanged)
-- **Anthropic API credits** — top up at console.anthropic.com → Billing (the
-  `.env.local` key; separate from any Claude.ai sub). Cloud/web turns need it.
-- **⚠️ SECURITY:** a Cursor helper's process env exposes the real ANTHROPIC_API_KEY
-  + HUB_MYSQL_PASS in plaintext (visible to any `ps`). Recommend rotating the key
-  + moving secrets out of process env.
-- Auto-continue runner still PAUSED (`data/.auto_continue_off`); pi-node `/login`.
-- Voice: first live mic run still pending.
-
 ---
 
-
----
-
-> **Older sessions archived.** Sessions before 2026-07-23 moved to [CONTINUATION_ARCHIVE.md](CONTINUATION_ARCHIVE.md) on 2026-08-09.
+> **Older sessions archived.** Older entries moved to [CONTINUATION_ARCHIVE.md](CONTINUATION_ARCHIVE.md).
