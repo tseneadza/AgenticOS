@@ -52,6 +52,36 @@ longer wired into `build_plan`. **Debt:** it is now dead code in the plan path
    flagged missing).
 6. **Suite green → CHANGELOG + roadmap + Brain2 → commit AND push.**
 
+## Fleet verification results — 2026-08-06 (item 3, first pass)
+Ran a bounded, sequential live start → health-ladder → stop over the 25
+manageable apps (excluded `agenticos`/`hub`/`brain-scanner`). **19/25 clean
+PASS. All 25 stopped cleanly (`port_freed=True` on every app, including all 6
+failures) — the stop-sweep + native-routing fix is validated fleet-wide; zero
+orphans, multi-child groups fully reaped.**
+
+The 6 failures, root-caused from `~/.agentic-os/logs/<app>.log`:
+
+| App | Verdict | Root cause | Class |
+|-----|---------|-----------|-------|
+| astro-physics-hub | FAIL start (127) | `start.sh` runs `npm run build` → `npm: command not found` under the sidecar's minimal PATH, and `tsc: command not found` even with npm present (TS build toolchain not resolvable at spawn) | env / build |
+| worldwise | FAIL health | Vite frontend needs npm at launch; :5173 never binds (same PATH gap + the known 5173/8000 multi-port split); process stays alive but no port | env / port |
+| jupyter-notebook | FAIL start | registry command is bare `jupyter` (not on spawn PATH) + an unresolved `{{DIRECTORY}}` template token | manifest / command |
+| mazegame | FAIL health | (a) `ModuleNotFoundError: pygame` — broken venv; (b) it is a **pygame GUI app** (no web server, no port) misregistered as `web:5107` | venv + GUI-class |
+| shuffle | FAIL health | tkinter **GUI app** — launched fine (pid alive), binds no port; misregistered as `both:5108` | GUI-class |
+| battester | FAIL health (500) | launches + serves, but the app returns HTTP 500 at `/` | app bug |
+
+**Two systemic themes for the fix pass:**
+1. **Spawn PATH.** `process_manager._spawn` inherits `os.environ`, so under the
+   real Tauri/launchd sidecar (minimal PATH, no `/opt/homebrew/bin`) any
+   `start.sh` that shells out to `npm`/`node`/`tsc` fails with 127. Fix:
+   prepend the Homebrew bin (and the app's venv bin) to the spawn PATH, or make
+   the scripts resolve toolchains absolutely. Touches `core/process_manager.py`
+   (NOT the security spine → no `security-verifier` per the test prompt §5).
+2. **GUI launch mode.** shuffle + mazegame are portless GUI apps. Need a
+   launch mode (`"gui"`/`"desktop"`: no port, no health, judged by
+   process-alive) so the backfill emits `wait_for_port=False` and verification
+   grades them by liveness — see carried debt below.
+
 ## Carried debt from the origin session
 - **GUI/desktop launch mode.** shuffle (Card Shuffler) is a pure tkinter GUI
   app; its `wait_for_port=False` was set by a direct `app_commands` edit and a
