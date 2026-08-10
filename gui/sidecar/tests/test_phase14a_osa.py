@@ -59,6 +59,21 @@ class TestRouting:
     def test_web_and_heavy_route_default(self, msg):
         assert osa_agent.route_turn(msg) == "default"
 
+    @pytest.mark.parametrize("msg", [
+        "what tools do you have access to?",
+        "what can you do?",
+        "what are you running on?",
+        "what would need my OK?",
+        "what are your rules",
+        "which tools can you use",
+        "introspect your system",
+    ])
+    def test_self_capability_questions_route_local(self, msg):
+        # Phase 17 (found live 2026-08-10): self-questions must self-answer on
+        # the local brain (Self block + introspect), never fast-fail on a dead
+        # cloud. The "?" fallback used to send these to default.
+        assert osa_agent.route_turn(msg) == "local"
+
     def test_empty_routes_local(self):
         assert osa_agent.route_turn("") == "local"
         assert osa_agent.route_turn("   ") == "local"

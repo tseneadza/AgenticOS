@@ -261,6 +261,38 @@ _HEAVY_HINTS = (
     "diagnose", "analyze", "debug", "compare", "research", "design ",
     "refactor", "run ", "delete", "remove", "rm ", "move ", "code",
 )
+# Self-referential capability questions (Phase 17) — "what can you do", "what
+# do you have access to", "what are you running on", "what needs my OK". These
+# are answerable OFFLINE from the generated Self block plus the local-safe
+# ``introspect`` tool, so they route LOCAL. Two reasons, both from the design:
+# payoff #1 is a truthful self-answer "even fully offline on the local brain"
+# (§1); and routing them to cloud makes them FAST-FAIL when the cloud brain is
+# out of credits (found live 2026-08-10 — "what tools do you have access to?"
+# hit the dead cloud and answered "out of credits" instead of self-describing).
+# Checked before the heavy hints so a self-question always self-answers locally.
+_SELF_QUERY_HINTS = (
+    "what tools", "which tools", "what tool do you", "your tools",
+    "what can you do", "what can you access", "what do you have access",
+    "do you have access to", "you have access to", "what access do you",
+    "what are you running on", "what model are you", "what brain are you",
+    "what's your brain", "what is your brain", "your capabilities",
+    "what are your rules", "what are your limits", "what would need my ok",
+    "what needs my ok", "what needs my approval", "would you need my ok",
+    "introspect",
+)
+
+
+def is_self_query(message: str) -> bool:
+    """Whether a turn asks OSA about its own tools, rules, brain, or limits.
+
+    Pure + cheap (substring match). Used by ``route_turn`` to keep self-answers
+    on the local brain — they need no web and no heavy reasoning, and must work
+    when the cloud brain is dead (Phase 17 payoff #1).
+    """
+    text = (message or "").strip().lower()
+    return any(hint in text for hint in _SELF_QUERY_HINTS)
+
+
 # Short conversational turns that a local model handles fine → Ollama.
 _CHITCHAT = frozenset({
     "hi", "hey", "hello", "yo", "sup", "thanks", "thank you", "thx", "ok",
@@ -292,6 +324,10 @@ def route_turn(message: str) -> str:
     # Normalize trailing punctuation for the chit-chat exact match.
     stripped = text.rstrip("!.?,")
     if stripped in _CHITCHAT:
+        return "local"
+    # Self-capability questions (Phase 17) — answerable offline from the Self
+    # block + introspect; route local so they never fast-fail on a dead cloud.
+    if is_self_query(text):
         return "local"
     # Web/heavy/sharp FIRST — deep reasoning + web + the tools local doesn't have.
     if any(hint in text for hint in _HEAVY_HINTS):
@@ -1181,6 +1217,32 @@ class OSAToolbox:
 
         return soul.remember(note, source="osa")
 
+    # -------------------------------------------------------- self-model (17c)
+    def introspect(self, section: str = "all") -> str:
+        """Report what you have access to — tools, rules, brains, host, memory. Read-only.
+
+        Use for 'what can you do', 'what do you have access to', 'what are you
+        running on', 'what would need my OK'. ``section`` is one of tools,
+        rules, brains, system, memory, or 'all' (the summary). Live data from
+        the real system — never guess your capabilities, call this. No approval
+        (it changes nothing) and it never exposes secrets. Summarize the result
+        aloud, status-first.
+        """
+        from core import self_model
+
+        section = (section or "all").strip().lower() or "all"
+
+        def _do() -> str:
+            """Build the live manifest for the bound subset and render one section."""
+            bound = getattr(self, "_bound_tool_names", None)
+            manifest = self_model.build_manifest(bound, constitution=self.constitution)
+            text = self_model.render_section_detail(section, manifest)
+            # Size-cap like other tool outputs (local-latency lesson, 07-23).
+            cap = 1500
+            return text if len(text) <= cap else text[:cap].rstrip() + " …"
+
+        return self._run("introspect", section, _do)
+
 
 # --------------------------------------------------------------------------- #
 # Async process-manager adapters (start/stop are coroutines).
@@ -1291,6 +1353,12 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec("remember", "remember",
              ("remember that ...",),
              "-> remember", True, "free", "memory"),
+    ToolSpec("introspect", "introspect",
+             ("what do you have access to", "what can you do",
+              "what are you running on", "what would need my OK"),
+             "-> introspect (read-only self-model: "
+             "tools/rules/brains/system/memory/all)",
+             True, "free", "system"),
     # ── brains ────────────────────────────────────────────────────────────
     ToolSpec("switch_model", "switch_model",
              ("switch to Sonnet", "use your local brain", "back to auto"),
@@ -1392,7 +1460,7 @@ def render_tool_map(specs: tuple[ToolSpec, ...] | list[ToolSpec],
 # (run_command, move_file, delete_file, search_*) — those stay cloud-only.
 LOCAL_TOOL_NAMES = frozenset({
     "get_time", "system_health", "app_status", "apps_health", "list_projects",
-    "start_app", "stop_app", "remember", "switch_model",
+    "start_app", "stop_app", "remember", "switch_model", "introspect",
     "list_dir", "read_file", "write_file", "append_file",
     "read_messages", "send_message", "resolve_contact",
     "list_recent_mail", "read_email", "send_mail",
@@ -1416,6 +1484,7 @@ def build_tools(toolbox: OSAToolbox, only: frozenset[str] | None = None) -> list
         (toolbox.start_app, "start_app"),
         (toolbox.stop_app, "stop_app"),
         (toolbox.remember, "remember"),
+        (toolbox.introspect, "introspect"),
         (toolbox.switch_model, "switch_model"),
         (toolbox.pull_model, "pull_model"),
         (toolbox.get_time, "get_time"),
@@ -1439,6 +1508,9 @@ def build_tools(toolbox: OSAToolbox, only: frozenset[str] | None = None) -> list
         (toolbox.send_mail, "send_mail"),
         (toolbox.reply_mail, "reply_mail"),
     ]
+    # Record the bound subset on the toolbox so introspect (17c) reports the
+    # tier OSA actually has — a local pin's self-answer names only its subset.
+    toolbox._bound_tool_names = frozenset(only) if only is not None else None
     return [
         StructuredTool.from_function(func=fn, name=name, description=(fn.__doc__ or name).strip())
         for fn, name in specs
@@ -1510,10 +1582,25 @@ def build_agent(
     model = llm.get_chat_model(model_id)
     # Local models get the curated menial subset (fast + reliable on a 7B);
     # cloud models get the full 29 (2026-07-23).
-    tools = build_tools(
-        toolbox, only=LOCAL_TOOL_NAMES if _pin_is_local(model_id) else None
-    )
+    is_local = _pin_is_local(model_id)
+    tools = build_tools(toolbox, only=LOCAL_TOOL_NAMES if is_local else None)
     prompt = _prompt_with_tool_manifest(tools)
+    # Phase 17b — a generated, live "Self" block so OSA KNOWS what it has access
+    # to (tools, rules, brains, host, memory). Tiered by brain: cloud gets the
+    # full summary, a local pin gets a token-budgeted digest. Best-effort — a
+    # manifest failure must never break agent construction (design §5.2).
+    try:
+        from core import self_model
+
+        bound = frozenset(t.name for t in tools)
+        manifest = self_model.build_manifest(bound, constitution=toolbox.constitution)
+        self_block = self_model.render_self_block(
+            manifest, "local" if is_local else "cloud"
+        )
+        if self_block:
+            prompt = f"{prompt}\n\n{self_block}"
+    except Exception:  # noqa: BLE001 — the Self block is additive, never fatal
+        pass
     preamble = soul.identity_preamble(soul_name=OSA_SOUL_NAME)
     if preamble:
         prompt = f"{preamble}\n\n{prompt}"

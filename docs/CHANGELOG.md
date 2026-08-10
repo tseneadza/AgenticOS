@@ -1,3 +1,60 @@
+## 2026-08-09 — Phase 17b + 17c: OSA Self-Model shipped (manifest + tiered Self block + introspect)
+
+Completed **Phase 17** ("The Sentiency of OSA"). 17a (the `TOOL_SPECS`
+registry + generated tool-map) shipped 2026-08-04 (`358d5ea`); this change
+lands 17b and 17c so OSA now KNOWS what it has access to from a self-model
+**generated live from the real system**, never hand-authored prose. Design:
+`docs/PHASE17_OSA_SELF_MODEL.md`.
+
+- **17b — `core/self_model.py`** (new): `build_manifest(bound_tool_names)`
+  assembles five best-effort sections — **tools** (TOOL_SPECS filtered to the
+  bound subset), **rules** (Constitution: file roots, approval-required
+  actions, hard blocks), **brains** (pin/mode + Ollama shelf + routing policy +
+  "local has no web"), **system** (sidecar :5130, MySQL `agenticos`, Ollama
+  :12434, voice on/off), **memory** (Memory.md fact *count* + persistence
+  fact). Every source degrades to an honest one-liner and never raises.
+  `render_self_block(manifest, tier)` renders a ~12-line **cloud** summary or a
+  ≤4-line, ~word-budgeted **local** digest. Wired into
+  `agents.osa_agent.build_agent`, auto-tiered off `_pin_is_local(model_id)` and
+  wrapped so a manifest failure can never break agent construction.
+- **17c — `introspect(section)`** on `OSAToolbox`: read-only, guard-free, added
+  to `LOCAL_TOOL_NAMES` so offline OSA can self-describe with live data.
+  `section ∈ {tools,rules,brains,system,memory,all}`; `all` returns the
+  summary, a specific section returns detail; size-capped (1500 chars). Bound
+  subset is recorded on the toolbox by `build_tools`, so a local pin's
+  introspect names only its own tools.
+- **Contracts honored:** no secrets (count-only memory; no env/keys/DB-pass/
+  settings dump — a no-secrets scan test guards this on both the manifest and
+  introspect output); bound-brain honesty; the §6.1 **arming pattern** call-
+  first instruction is preserved inside the generated rules text and tested.
+- **Routing fix (found live 2026-08-10, pinned to Llama 3.2 with cloud out of
+  credits):** self-capability questions ("what tools do you have access to",
+  "what can you do", "what are you running on", "what needs my OK") routed to
+  the cloud brain via the `route_turn` "?"-fallback, so with the cloud dead they
+  fast-failed "out of Anthropic credits" instead of self-answering. Added
+  `is_self_query()` + a `route_turn` branch (before the heavy hints) so these
+  route **local** — answerable offline from the Self block + `introspect`,
+  delivering Phase 17 payoff #1 ("truthful self-answers even fully offline").
+  +7 routing tests in `test_phase14a_osa.py`.
+- **Deviation (documented, see roadmap):** the Self block is *additive* — it
+  does not yet absorb the route-injected `brain_prompt_line` or
+  `VOICE_AWARENESS_LINE` (both separately-tested battle-tuned prose); voice
+  on/off is reported as a factual field instead. Absorption is a follow-up.
+- **Security (`security-verifier`, PASS after one fix):** the review caught a
+  latent credential-disclosure path — `_system_section` emitted
+  `llm.ollama_base_url()` verbatim, so a remote `OLLAMA_HOST` of the form
+  `http://user:pass@host` would speak basic-auth creds into OSA's prompt and
+  `introspect` output (not a live leak in Tony's localhost env, but a real
+  latent path). Fixed with `_strip_url_credentials()` (keeps `host:port`
+  topology, drops userinfo; refuses to echo an unparseable value) + two
+  regression tests. Re-verified PASS against query/fragment/percent-encoded/
+  missing-scheme URL shapes. All other spine properties (guard-free introspect,
+  count-only memory, arming-pattern survival, bound-tier honesty) held.
+- **Tests:** `test_phase17b_self_model.py` (15) + `test_phase17c_introspect.py`
+  (16). Full suite **972 passed**; the only 2 failures are the pre-existing,
+  unrelated `test_phase15d_mail_mcp.py` Mail-app env leaks. Live dual-brain
+  proof (cloud + local-with-cloud-dead) is the one remaining DoD item.
+
 ## 2026-08-06 — Codehome App-Launch Hardening phase kickoff (Option D committed on green)
 
 Opened the **Codehome App-Launch Hardening** phase and committed the three

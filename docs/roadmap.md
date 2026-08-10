@@ -300,7 +300,7 @@ built via subagents.
 | 16e | Polish: wikilink click-to-open, legend/folder-filter, hover tooltip, empty/error states, theme pass | 🟨 planned |
 | 16f | **Semantic connections (vector DB)** — drill into a note-cluster and surface semantic-similarity edges to related docs, layered onto the orb/graph beyond explicit `[[wikilinks]]`+`#tags`. Proper FastAPI router (NOT Flask), deliberate `chromadb`-or-alt dependency decision, embeddings/backfill design, orb UI. `security-verifier` on any new write/index path; pytest + vitest | 🅿 PARKED — idea only (Tony 2026-07-21). ⚠️ An unattended-run `api_chroma.py` (Flask, unwired, crash-looped the sidecar) was backed out + deleted 2026-07-21; build this from scratch, do NOT resurrect that file |
 
-## Phase 17 — OSA Self-Model ("The Sentiency of OSA") 🟨 DESIGN LOCKED 2026-07-23
+## Phase 17 — OSA Self-Model ("The Sentiency of OSA") ✅ SHIPPED 2026-08-09
 
 OSA knows what it has access to — tools, rules, brains, system, memory — from
 a **generated** self-model, not hand-written prompt prose. Hybrid delivery:
@@ -313,14 +313,25 @@ Design: `docs/PHASE17_OSA_SELF_MODEL.md` (decisions locked with Tony
 
 | Sub-phase | Scope | Status |
 |-----------|-------|--------|
-| 17a | `TOOL_SPECS` registry; `build_tools` + generated per-brain tool-map prose replace the hand-written `OSA_SYSTEM` paragraph; phrase-preservation snapshot tests (handle/address confirms, call-first arming text); local prompt stops naming cloud-only tools | 🟨 planned |
-| 17b | `core/self_model.py` capability manifest (tools/rules/brains/system/memory, all best-effort live sources) + tiered `render_self_block` in `build_agent` (absorbs Brain-status + voice-awareness lines); local block hard token budget | 🟨 planned |
-| 17c | `introspect(section)` toolbox tool — read-only, guard-free, in `LOCAL_TOOL_NAMES`; voice-shaped, size-capped, **no-secrets** output; live proof on cloud AND offline local | 🟨 planned |
+| 17a | `TOOL_SPECS` registry; `build_tools` + generated per-brain tool-map prose replace the hand-written `OSA_SYSTEM` paragraph; phrase-preservation snapshot tests (handle/address confirms, call-first arming text); local prompt stops naming cloud-only tools | ✅ shipped (358d5ea) |
+| 17b | `core/self_model.py` capability manifest (tools/rules/brains/system/memory, all best-effort live sources) + tiered `render_self_block` wired into `build_agent`, auto-tiered off `_pin_is_local`; local block hard token budget; degraded-mode + no-secrets + guard-vs-constitution + arming-survival tests | ✅ shipped 2026-08-09 |
+| 17c | `introspect(section)` toolbox tool — read-only, guard-free, in `LOCAL_TOOL_NAMES`; voice-shaped, size-capped, **no-secrets** output; bound-tier aware (local introspect names only its subset) | ✅ shipped 2026-08-09 |
 
-`security-verifier` REQUIRED on 17b/17c (reads `constitution.yaml`, exposes
-rule text in prompts/replies). DoD: suite green (894 baseline), local
-warm-turn latency within ~10% of pre-17 baseline, docs/glossary updated in
-the landing change.
+**Deviation from design §5.2 (documented, not silent):** 17b renders the Self
+block *additively* — it does NOT yet absorb the per-turn `brain_prompt_line`
+(route-injected via `system_suffix`) or the `VOICE_AWARENESS_LINE`. Both carry
+battle-tuned, separately-tested prose (`test_osa_voice_awareness.py`, the
+never-repeat brain-line marker); folding them in was deferred to protect that
+prose from regression. The Self block's `system` section reports voice on/off
+as a factual field; the behavioral voice line stays authoritative. Absorbing
+them is a follow-up cleanup once the Self block is proven live.
+
+`security-verifier` on 17b/17c: **PASS** after one fix — it caught a latent
+credential path (`OLLAMA_HOST` basic-auth userinfo would reach the prompt +
+`introspect`); closed via `_strip_url_credentials` (keeps host:port topology).
+DoD: suite green (was 894 baseline; now **972 passed**, the only 2 failures the
+pre-existing unrelated `test_phase15d_mail_mcp` Mail-app env leaks),
+docs/glossary updated in the landing change. Remaining: live dual-brain proof.
 
 ## Phase 18 — Aesthetic flourish pass + enhanced views 🅿 PARKED (Tony 2026-07-24)
 
