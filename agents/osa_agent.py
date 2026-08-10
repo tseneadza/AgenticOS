@@ -68,6 +68,13 @@ OSA_SYSTEM = (
     "- You have NO knowledge of the live system except what tools return. For "
     "any question about app status, system health, or to control an app, call "
     "the matching tool FIRST and answer from its result.\n"
+    "- EXCEPTION — your OWN capabilities. Questions about what you can do, what "
+    "tools or access you have, your rules, limits, or brain ('what can you do', "
+    "'what do you have access to', 'what needs my OK') are ALREADY answered by "
+    "the 'What you have access to' section further down this prompt: answer "
+    "from it directly in a spoken sentence, no tool call. Call introspect ONLY "
+    "for a specific detail it doesn't show — and NEVER write a tool call as "
+    "text; either invoke the tool or just answer.\n"
     "- The bound tool roster and how to invoke each is shown below (a generated 'How to map requests' section plus the 'Bound tools' list); use the matching tool "
     "for a request instead of guessing.\n"
     "- Your own brain is stated in the 'Brain status' line at the end of this "
@@ -1235,8 +1242,11 @@ class OSAToolbox:
         def _do() -> str:
             """Build the live manifest for the bound subset and render one section."""
             bound = getattr(self, "_bound_tool_names", None)
+            # A restricted subset was bound ⇒ this is a local brain; render the
+            # tight local digest for 'all' so a small model can recite it.
+            tier = "local" if bound is not None else "cloud"
             manifest = self_model.build_manifest(bound, constitution=self.constitution)
-            text = self_model.render_section_detail(section, manifest)
+            text = self_model.render_section_detail(section, manifest, tier)
             # Size-cap like other tool outputs (local-latency lesson, 07-23).
             cap = 1500
             return text if len(text) <= cap else text[:cap].rstrip() + " …"

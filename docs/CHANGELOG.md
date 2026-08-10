@@ -36,6 +36,21 @@ lands 17b and 17c so OSA now KNOWS what it has access to from a self-model
   route **local** — answerable offline from the Self block + `introspect`,
   delivering Phase 17 payoff #1 ("truthful self-answers even fully offline").
   +7 routing tests in `test_phase14a_osa.py`.
+- **Live hardening (2026-08-10, after first restart on the Llama 3.2 3B pin):**
+  the routing fix worked (every self-query ran local, no "out of credits") but
+  the 3B exposed two defects, both fixed: (1) it wrote tool calls as visible
+  text — `{"type":"function","name":"introspect",...}` leaked into chat + the
+  orb; added `_strip_tool_call_json` to `_scrub_reply` (marker-guarded, strips
+  tool-call-shaped JSON, falls back to an ack if that empties the reply). (2)
+  `introspect("all")` handed the 3B the verbose *cloud* block; made
+  `render_section_detail` tier-aware and `introspect` infer its tier from the
+  bound subset, so a local pin gets the tight local digest it can recite. Plus
+  an `OSA_SYSTEM` nudge: self-capability questions answer from the in-prompt
+  Self block directly (no tool call), and never emit a tool call as text. +5
+  tests (`test_osa_voice_out.py` scrub, `test_phase17c` tier-aware all). NOTE:
+  the 3B remains weak at tool relay/mapping (it sometimes calls `system_health`
+  for a tools question); qwen2.5:7b — the design's assumed local brain — handles
+  this far more reliably.
 - **Deviation (documented, see roadmap):** the Self block is *additive* — it
   does not yet absorb the route-injected `brain_prompt_line` or
   `VOICE_AWARENESS_LINE` (both separately-tested battle-tuned prose); voice

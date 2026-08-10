@@ -397,14 +397,16 @@ def _short_root(path: str) -> str:
 # --------------------------------------------------------------------------- #
 # introspect (17c) support — detailed, size-capped, plain-text section reports.
 # --------------------------------------------------------------------------- #
-def render_section_detail(section: str, manifest: dict) -> str:
+def render_section_detail(section: str, manifest: dict, tier: str = "cloud") -> str:
     """Render one manifest section as voice-shaped plain text for ``introspect``.
 
     ``section`` in ``SECTIONS`` returns that section's detail; ``"all"`` returns
-    the cloud summary. Unknown sections return a short honest error.
+    the summary at ``tier`` — a local brain gets the tight local digest it can
+    recite, not the verbose cloud block (found live 2026-08-10: a 3B pin
+    fumbled the full block). Unknown sections return a short honest error.
     """
     if section == "all":
-        return render_self_block(manifest, "cloud")
+        return render_self_block(manifest, tier)
     if section not in SECTIONS:
         return (
             f"No self-model section '{section}'. "

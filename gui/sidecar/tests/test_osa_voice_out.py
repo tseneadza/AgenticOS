@@ -356,6 +356,41 @@ class TestEscalationClauseNotSpoken:
         assert out.endswith(api_osa._ESCALATION_CLAUSE)
 
 
+class TestToolCallJsonScrub:
+    """2026-08-10: a weak local model (llama3.2 3B) wrote tool calls as visible
+    text instead of invoking them; the raw JSON leaked into chat + the orb."""
+
+    def test_strips_the_live_introspect_leak(self):
+        from gui.sidecar.routes import api_osa
+
+        leak = (
+            "I can introspect what I have access to. Let me see...\n\n"
+            '{"type":"function","name":"introspect",'
+            '"parameters":{"section":"system"}}'
+        )
+        out = api_osa._strip_tool_call_json(leak)
+        assert "{" not in out and "function" not in out
+        assert out.startswith("I can introspect what I have access to")
+
+    def test_pure_tool_call_reply_falls_back_to_ack(self):
+        from gui.sidecar.routes import api_osa
+
+        out = api_osa._scrub_reply(
+            '{"name": "system_health", "arguments": {}}', None, escalated=False
+        )
+        assert out == "Understood."
+
+    def test_ordinary_reply_is_untouched(self):
+        from gui.sidecar.routes import api_osa
+
+        for good in (
+            "RAM's at 81%. Nothing alarming.",
+            "Launching worldwise now, Sir.",
+            "You have 20 tools across system, files, mail, and messages.",
+        ):
+            assert api_osa._strip_tool_call_json(good) == good
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # WS chat path speaks too (the app's PRIMARY route — regression guard)
 # ═══════════════════════════════════════════════════════════════════════════════

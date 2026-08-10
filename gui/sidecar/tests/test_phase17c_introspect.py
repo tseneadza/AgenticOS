@@ -139,3 +139,21 @@ def test_cloud_bound_introspect_includes_cloud_tools():
     osa.build_tools(tb, only=None)  # records the full set
     out = tb.introspect("tools")
     assert "run_command" in out
+
+
+def test_local_bound_introspect_all_uses_local_digest():
+    """A local pin's introspect('all') must return the tight local digest, not
+    the verbose cloud block (found live 2026-08-10: a 3B fumbled the big block)."""
+    tb = OSAToolbox()
+    osa.build_tools(tb, only=LOCAL_TOOL_NAMES)  # records the local subset
+    out = tb.introspect("all")
+    assert "What you can do:" in out            # local digest header
+    assert "self-model, generated live" not in out  # NOT the cloud block
+    assert out.count("\n") + 1 <= 4             # local block stays ≤4 lines
+
+
+def test_cloud_bound_introspect_all_uses_cloud_summary():
+    tb = OSAToolbox()
+    osa.build_tools(tb, only=None)
+    out = tb.introspect("all")
+    assert "self-model, generated live" in out

@@ -44,6 +44,7 @@ turns fall back to Claude so the route never hard-fails.
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 
@@ -417,6 +418,35 @@ def _tool_trace(messages: list) -> list[dict]:
     return trace
 
 
+# Tool-call-shaped JSON a weak model may emit as visible text instead of
+# invoking the tool. Matches a top-level object carrying a name/type key and
+# allowing one nested object (the parameters/arguments payload). DOTALL so it
+# spans the pretty-printed multi-line form seen live 2026-08-10.
+_TOOL_CALL_JSON_RE = re.compile(
+    r'\{[^{}]*?"(?:type|name)"\s*:\s*"[^"]*"'   # opening + a name/type key
+    r'(?:[^{}]*\{[^{}]*\})*'                     # any nested {…} payload(s)
+    r'[^{}]*\}',                                 # trailing keys + close brace
+    re.DOTALL,
+)
+
+
+def _strip_tool_call_json(text: str) -> str:
+    """Remove leaked tool-call JSON objects from a reply (best-effort).
+
+    Only acts when the text carries a tool-call marker (``"parameters"`` /
+    ``"arguments"`` / ``"type": "function"``), so ordinary prose that happens to
+    contain braces is never touched. OSA replies are spoken-style (no JSON), so
+    stripping tool-call-shaped objects is safe.
+    """
+    if not text:
+        return text
+    markers = ('"parameters"', '"arguments"',
+               '"type": "function"', '"type":"function"')
+    if not any(mk in text for mk in markers):
+        return text
+    return _TOOL_CALL_JSON_RE.sub("", text)
+
+
 def _scrub_reply(reply: str, brain_line: str | None, *, escalated: bool) -> str:
     """Post-process one finished OSA reply (shared by sync POST + WS routes).
 
@@ -425,6 +455,12 @@ def _scrub_reply(reply: str, brain_line: str | None, *, escalated: bool) -> str:
     if nothing else remains, fall back to a plain ack. Then the escalation
     mention (locked decision #1): one short spoken clause, only when the model
     didn't already own up to it itself.
+
+    Tool-call JSON scrub (2026-08-10): a weak local model (llama3.2 3B, live)
+    sometimes writes a tool call as visible TEXT instead of invoking it —
+    ``{"type":"function","name":"introspect","parameters":{...}}`` leaked into
+    the chat and the orb. Strip any such tool-call-shaped JSON so raw call
+    syntax never reaches the user; if that empties the reply, fall back to ack.
     """
     if reply:
         for frag in ((brain_line, brain_line.rstrip(".")) if brain_line else ()):
@@ -433,6 +469,7 @@ def _scrub_reply(reply: str, brain_line: str | None, *, escalated: bool) -> str:
             reply = reply.split("Brain status for THIS turn")[0]
         if "[Internal note" in reply:
             reply = reply.split("[Internal note")[0]
+        reply = _strip_tool_call_json(reply)
         reply = reply.strip()
         if not reply:
             reply = "Understood."
