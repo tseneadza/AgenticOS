@@ -79,6 +79,23 @@ lands 17b and 17c so OSA now KNOWS what it has access to from a self-model
   the 3B remains weak at tool relay/mapping (it sometimes calls `system_health`
   for a tools question); qwen2.5:7b — the design's assumed local brain — handles
   this far more reliably.
+- **Prompt de-confliction (2026-08-10):** an offline `build_agent` comparison
+  showed the two local brains failing *oppositely* on "what tools do you have
+  access to?" — the 3B under-reacts (greeting / hallucinated generic-LLM
+  capabilities), the 7B over-reacts (read "access to" as a command and looped
+  `start_app`/`stop_app` ×7 to the step limit, empty reply). Root cause was
+  conflicting prompt signals ("call the matching tool for a request" + a mapping
+  that sent "what do you have access to" → introspect vs. "answer from the Self
+  block"). Fixes: `introspect` reframed as **detail-only** and dropped from the
+  summary mapping; the own-capabilities rule made explicit ("describing a tool
+  is NOT using it; never call app/system tools to answer what you can do"); the
+  roster line scoped to *action/live-data* requests. Result (re-measured): the
+  7B's **dangerous mutating-tool loop is gone** (now only read-only calls) — a
+  real safety improvement — but small local models still tool-call rather than
+  answer purely from the block. That residue is a `create_react_agent` +
+  small-model limitation, not a wording one; the truthful-self-answer payoff is
+  reliable on cloud, and a deterministic short-circuit for self-queries is
+  noted as the follow-up for rock-solid *offline* self-answers.
 - **Deviation (documented, see roadmap):** the Self block is *additive* — it
   does not yet absorb the route-injected `brain_prompt_line` or
   `VOICE_AWARENESS_LINE` (both separately-tested battle-tuned prose); voice

@@ -70,13 +70,18 @@ OSA_SYSTEM = (
     "the matching tool FIRST and answer from its result.\n"
     "- EXCEPTION — your OWN capabilities. Questions about what you can do, what "
     "tools or access you have, your rules, limits, or brain ('what can you do', "
-    "'what do you have access to', 'what needs my OK') are ALREADY answered by "
-    "the 'What you have access to' section further down this prompt: answer "
-    "from it directly in a spoken sentence, no tool call. Call introspect ONLY "
-    "for a specific detail it doesn't show — and NEVER write a tool call as "
-    "text; either invoke the tool or just answer.\n"
+    "'what do you have access to', 'what needs my OK', 'list your tools') are "
+    "ALREADY answered by the 'What you have access to' section further down "
+    "this prompt and the bound-tools roster: answer from them directly in a "
+    "spoken sentence or two — DO NOT call any tool. Describing what a tool does "
+    "is NOT using it: never call app_status, apps_health, system_health, "
+    "start_app, stop_app, or any tool merely to answer what you can do. Use "
+    "introspect ONLY if asked for a specific detail those sections don't show. "
+    "And NEVER write a tool call as text; either invoke the tool or just "
+    "answer.\n"
     "- The bound tool roster and how to invoke each is shown below (a generated 'How to map requests' section plus the 'Bound tools' list); use the matching tool "
-    "for a request instead of guessing.\n"
+    "when Tony asks for an ACTION or LIVE DATA, not for a question about your "
+    "own capabilities.\n"
     "- Your own brain is stated in the 'Brain status' line at the end of this "
     "prompt. When asked what model/brain you are running on, answer from that "
     "line directly — no tool call needed (switch_model with 'status' works "
@@ -1364,10 +1369,11 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
              ("remember that ...",),
              "-> remember", True, "free", "memory"),
     ToolSpec("introspect", "introspect",
-             ("what do you have access to", "what can you do",
-              "what are you running on", "what would need my OK"),
-             "-> introspect (read-only self-model: "
-             "tools/rules/brains/system/memory/all)",
+             ("for a SPECIFIC capability detail your Self block doesn't cover",),
+             "-> introspect ONLY for detail on demand (one tool's triggers, the "
+             "full approval list, the full local shelf, the memory count). For "
+             "'what can you do' / 'what do you have access to', answer from the "
+             "'What you have access to' Self block instead — do NOT call this.",
              True, "free", "system"),
     # ── brains ────────────────────────────────────────────────────────────
     ToolSpec("switch_model", "switch_model",
