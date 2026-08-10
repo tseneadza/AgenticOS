@@ -1,3 +1,31 @@
+## 2026-08-10 — App-Launch Hardening: fleet verification + spawn-PATH fix
+
+Live-verified the 25 manageable Codehome apps (bounded sequential
+start → health-ladder → stop; excluded `agenticos`/`hub`/`brain-scanner`):
+**19/25 clean PASS, and all 25 stopped cleanly** (`port_freed=True` on every
+app incl. all 6 failures) — the Option-D stop-sweep + native-routing fix is
+validated fleet-wide, zero orphans, multi-child groups fully reaped. Full
+results table + per-app root causes in
+`docs/PHASE_CODEHOME_LAUNCH_HARDENING_KICKOFF.md`.
+
+**Spawn-PATH fix (`core/process_manager.py`):** the spawn env was built from
+`os.environ` alone, so under the real Tauri/launchd sidecar (minimal PATH, no
+`/opt/homebrew/bin`) any `start.sh` that shells out to `npm`/`node`/`tsc` died
+with exit 127 — the top fleet failure mode (astro-physics-hub, worldwise). Added
+`_augment_path(env, venv)`: prepends the app venv bin + `/opt/homebrew/{bin,sbin}`
++ `/usr/local/bin` (de-duplicated, order-preserving), wired into both the
+multi-step and legacy launch paths. Proven under a simulated minimal PATH —
+astro's `npm: command not found` is gone; it now advances to `tsc && vite build`
+(its residual `tsc` miss is an app-level devDependency gap, not a launcher
+defect). +4 unit tests in `test_phase13c.py` (`TestAugmentPath`). Not the
+security spine → no `security-verifier` (per the phase test prompt §5).
+
+Remaining fleet fixes (itemized in the kickoff doc): GUI launch mode for the
+two portless GUI apps (shuffle/tkinter, mazegame/pygame — both launch fine but
+bind no port); jupyter-notebook command (bare `jupyter` + unresolved
+`{{DIRECTORY}}`); mazegame venv (missing pygame); astro/worldwise node
+devDependencies; battester app-level HTTP 500; brain-scanner :5130 collision.
+
 ## 2026-08-09 — Phase 17b + 17c: OSA Self-Model shipped (manifest + tiered Self block + introspect)
 
 Completed **Phase 17** ("The Sentiency of OSA"). 17a (the `TOOL_SPECS`

@@ -78,6 +78,30 @@ _PORT_WAIT_STEP = 0.5            # seconds between port-probe polls
 _PORT_WAIT_MAX = 30.0            # max seconds to wait for port to open
 _COMPLETION_WAIT_MAX = 300.0     # cap for wait_for_completion steps
 
+# Toolchain dirs to guarantee on a spawned app's PATH. The real sidecar
+# (Tauri/launchd) starts with a minimal PATH that omits Homebrew, so any
+# start.sh that shells out to npm/node/tsc dies with 127. Prepending these
+# (plus the app's own venv bin) makes spawned scripts resolve their toolchains
+# regardless of the PATH the sidecar itself inherited.
+_EXTRA_BIN_DIRS = ("/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin")
+
+
+def _augment_path(env: dict, venv: str | None = None) -> dict:
+    """Prepend the app venv bin + common toolchain dirs to ``env['PATH']``.
+
+    Mutates and returns *env*. Order: venv bin first (so a rewritten venv
+    interpreter and its console-scripts win), then the Homebrew/local bins,
+    then whatever PATH the process already had. De-duplicated, order-preserving.
+    """
+    parts = env.get("PATH", "").split(os.pathsep) if env.get("PATH") else []
+    prepend = ([str(Path(venv) / "bin")] if venv else []) + list(_EXTRA_BIN_DIRS)
+    ordered: list[str] = []
+    for d in (*prepend, *parts):
+        if d and d not in ordered:
+            ordered.append(d)
+    env["PATH"] = os.pathsep.join(ordered)
+    return env
+
 
 # ── data structures ───────────────────────────────────────────────────────────
 @dataclass
@@ -341,7 +365,8 @@ class _ProcessManager:
         for step in steps:
             cmd = _apply_venv_rewrite(
                 [step["command"], *step.get("args", [])], step.get("venv"))
-            env = {**os.environ, **step.get("env", {})}
+            env = _augment_path({**os.environ, **step.get("env", {})},
+                                step.get("venv"))
             port = step.get("port")
             if port and "PORT" not in step.get("env", {}):
                 env["PORT"] = str(port)
@@ -463,7 +488,7 @@ class _ProcessManager:
         except ValueError as exc:
             return _make_status(app_id, error=str(exc))
 
-        env = {**os.environ}
+        env = _augment_path({**os.environ}, app.get("venv"))
         if port:
             env["PORT"] = str(port)
 

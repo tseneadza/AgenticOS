@@ -71,12 +71,17 @@ The 6 failures, root-caused from `~/.agentic-os/logs/<app>.log`:
 | battester | FAIL health (500) | launches + serves, but the app returns HTTP 500 at `/` | app bug |
 
 **Two systemic themes for the fix pass:**
-1. **Spawn PATH.** `process_manager._spawn` inherits `os.environ`, so under the
-   real Tauri/launchd sidecar (minimal PATH, no `/opt/homebrew/bin`) any
-   `start.sh` that shells out to `npm`/`node`/`tsc` fails with 127. Fix:
-   prepend the Homebrew bin (and the app's venv bin) to the spawn PATH, or make
-   the scripts resolve toolchains absolutely. Touches `core/process_manager.py`
-   (NOT the security spine → no `security-verifier` per the test prompt §5).
+1. **Spawn PATH.** ✅ **FIXED (2026-08-10).** `process_manager` built the spawn
+   env from `os.environ` alone, so under the real Tauri/launchd sidecar
+   (minimal PATH, no `/opt/homebrew/bin`) any `start.sh` shelling out to
+   `npm`/`node`/`tsc` died with 127. Added `_augment_path(env, venv)` — prepends
+   the app venv bin + `/opt/homebrew/{bin,sbin}` + `/usr/local/bin`
+   (de-duplicated, order-preserving), wired into both launch paths. Proven:
+   under a simulated minimal PATH, astro's `npm: command not found` is gone —
+   npm resolves and the build advances to `tsc && vite build` (astro's residual
+   `tsc: command not found` is an app-level missing-devDependency, not a
+   launcher defect). 4 unit tests in `test_phase13c.py`. Not the security spine
+   → no `security-verifier` per the test prompt §5.
 2. **GUI launch mode.** shuffle + mazegame are portless GUI apps. Need a
    launch mode (`"gui"`/`"desktop"`: no port, no health, judged by
    process-alive) so the backfill emits `wait_for_port=False` and verification

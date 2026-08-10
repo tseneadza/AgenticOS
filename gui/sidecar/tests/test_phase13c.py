@@ -364,3 +364,34 @@ class TestReconcileWiring:
         assert {"app_id": "dead-app", "pid": proc.pid} in result["swept"]
         rows = _rows(db_session, "dead-app")
         assert rows[0].status == "stopped"
+
+
+class TestAugmentPath:
+    """Spawn PATH augmentation — the real sidecar's minimal PATH omits
+    Homebrew, so start.sh scripts that shell out to npm/node/tsc must still
+    resolve their toolchains."""
+
+    def test_toolchain_dirs_prepended_to_minimal_path(self):
+        from core.process_manager import _EXTRA_BIN_DIRS, _augment_path
+        minimal = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        out = _augment_path({"PATH": minimal})["PATH"].split(os.pathsep)
+        for d in _EXTRA_BIN_DIRS:
+            assert d in out
+        # original entries survive, after the prepended toolchain dirs.
+        assert out[-5:] == minimal.split(os.pathsep)
+
+    def test_venv_bin_wins_first(self):
+        from core.process_manager import _augment_path
+        out = _augment_path({"PATH": "/usr/bin"}, venv="/tmp/app/.venv")
+        assert out["PATH"].split(os.pathsep)[0] == "/tmp/app/.venv/bin"
+
+    def test_dedup_order_preserving(self):
+        from core.process_manager import _augment_path
+        parts = _augment_path(
+            {"PATH": "/opt/homebrew/bin:/usr/bin"})["PATH"].split(os.pathsep)
+        assert parts.count("/opt/homebrew/bin") == 1
+
+    def test_empty_path_still_gets_toolchain(self):
+        from core.process_manager import _EXTRA_BIN_DIRS, _augment_path
+        out = _augment_path({})["PATH"].split(os.pathsep)
+        assert out == list(_EXTRA_BIN_DIRS)
