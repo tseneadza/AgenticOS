@@ -55,9 +55,10 @@ longer wired into `build_plan`. **Debt:** it is now dead code in the plan path
 ## Fleet verification results — 2026-08-06 (item 3, first pass)
 Ran a bounded, sequential live start → health-ladder → stop over the 25
 manageable apps (excluded `agenticos`/`hub`/`brain-scanner`). **19/25 clean
-PASS. All 25 stopped cleanly (`port_freed=True` on every app, including all 6
-failures) — the stop-sweep + native-routing fix is validated fleet-wide; zero
-orphans, multi-child groups fully reaped.**
+PASS on the first pass → 21/25 after the GUI-class fixes below (shuffle +
+mazegame). All 25 stopped cleanly (`port_freed=True` on every app, including
+all 6 failures) — the stop-sweep + native-routing fix is validated fleet-wide;
+zero orphans, multi-child groups fully reaped.**
 
 The 6 failures, root-caused from `~/.agentic-os/logs/<app>.log`:
 
@@ -66,8 +67,8 @@ The 6 failures, root-caused from `~/.agentic-os/logs/<app>.log`:
 | astro-physics-hub | FAIL start (127) | `start.sh` runs `npm run build` → `npm: command not found` under the sidecar's minimal PATH, and `tsc: command not found` even with npm present (TS build toolchain not resolvable at spawn) | env / build |
 | worldwise | FAIL health | Vite frontend needs npm at launch; :5173 never binds (same PATH gap + the known 5173/8000 multi-port split); process stays alive but no port | env / port |
 | jupyter-notebook | FAIL start | registry command is bare `jupyter` (not on spawn PATH) + an unresolved `{{DIRECTORY}}` template token | manifest / command |
-| mazegame | FAIL health | (a) `ModuleNotFoundError: pygame` — broken venv; (b) it is a **pygame GUI app** (no web server, no port) misregistered as `web:5107` | venv + GUI-class |
-| shuffle | FAIL health | tkinter **GUI app** — launched fine (pid alive), binds no port; misregistered as `both:5108` | GUI-class |
+| mazegame | ✅ RESOLVED | Was a **pygame GUI app** misregistered as `web:5107` (the `pygame` miss was a stale first run — the venv has pygame 2.6.1 and it launches). Manifest → `type:desktop`, port removed; re-backfilled portless (`wait_for_port=False`); liveness-verified. | GUI-class |
+| shuffle | ✅ RESOLVED | tkinter **GUI app** (`start.sh` runs `python shuffle.py`), misregistered as `both:5108`. Manifest → `type:desktop`, port removed; re-backfilled portless; liveness-verified. | GUI-class |
 | battester | FAIL health (500) | launches + serves, but the app returns HTTP 500 at `/` | app bug |
 
 **Two systemic themes for the fix pass:**
@@ -82,10 +83,20 @@ The 6 failures, root-caused from `~/.agentic-os/logs/<app>.log`:
    `tsc: command not found` is an app-level missing-devDependency, not a
    launcher defect). 4 unit tests in `test_phase13c.py`. Not the security spine
    → no `security-verifier` per the test prompt §5.
-2. **GUI launch mode.** shuffle + mazegame are portless GUI apps. Need a
-   launch mode (`"gui"`/`"desktop"`: no port, no health, judged by
-   process-alive) so the backfill emits `wait_for_port=False` and verification
-   grades them by liveness — see carried debt below.
+2. **GUI launch mode.** ✅ **RESOLVED (2026-08-10) via manifest correction —
+   no launcher code needed.** shuffle + mazegame are portless GUI apps; their
+   `app.json` wrongly declared a `web.port`. Because `_plan_from_registry` sets
+   `wait_for_port = bool(step_type)` and `step_type` derives from the port, a
+   portless app naturally backfills to `wait_for_port=False`. Fix: set
+   `type:"desktop"` and drop `web.port` in both manifests, delete their stale
+   `Port`/`AppCommand`/`AppHealthCheck` rows, re-backfill → each is now a
+   `bash start.sh` step with `port=None, wait_for_port=False`. Both
+   liveness-verified (start → alive@3s → clean stop). This survives future
+   re-backfills because the manifest no longer declares a port — the origin
+   session's regression risk is closed at its root.
+   NOTE: the two manifest edits live in the **app repos**
+   (`~/Codehome/Cards/shuffle/app.json`, `~/Codehome/MazeGame/app.json`), not
+   in AgenticOS — commit them there.
 
 ## Carried debt from the origin session
 - **GUI/desktop launch mode.** shuffle (Card Shuffler) is a pure tkinter GUI
