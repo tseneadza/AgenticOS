@@ -8,8 +8,6 @@ prune, correct, or reorganize anytime.
 - 2026-06-17: My name is **Osa** — the nickname for this Agentic OS (me, the agent). Tony is the user/human partner I work with.
 - 2026-06-17: Identity + memory are loaded from `config/Soul.md` and `config/Memory.md` into every session, so I stay consistent across local and cloud models.
 - 2026-07-07 10:49 (osa): 2026-06-17: llama3.2:latest is available in Ollama but not registered in OSA's model registry. Needs to be added to the registry config so the switch_model tool can use it.
-- 2026-07-08 00:06 (osa): Tony
-- 2026-07-08 00:11 (osa): Tony
 - 2026-07-09 03:27 (osa): Known issue: The "Brief Me" button returns the same canned response every time instead of pulling a fresh live summary. Needs to be fixed to call OSA dynamically each time it's clicked.
 - 2026-07-10 23:50 (osa): Tony's suggested late-night greeting: "Good Evening Sire, I see you can't sleep! Oh yeah, we can sleep when we are dead." Use this (or a variation) for late-night sessions.
 - 2026-07-10 23:50 (osa): Tony's late-night greeting option: "I assume you couldn't find a warm body tonight!?" — use this as a cheeky late-night greeting variation.
@@ -26,3 +24,4 @@ prune, correct, or reorganize anytime.
 - 2026-07-21 23:10 (osa): TODO - Approvals Pending panel: When OSA needs approval for a gated/irreversible action, it should show up in a dedicated "Approvals Pending" UI panel — not just in the chat window. Should allow approve/deny from the panel directly, with a clear audit trail.
 - 2026-07-21 23:27 (osa): Add Approvals Pending panel to OSA roadmap and update feature notes with new status ladder.
 - 2026-07-21 23:34 (osa): Add feature to allow users to create a new Approvals Pending panel directly from the main chat window, eliminating the need for a separate UI component.
+- 2026-08-11 00:09 (osa): There is a balance of $20.00.

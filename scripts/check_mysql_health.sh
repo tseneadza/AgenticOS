@@ -1,64 +1,49 @@
 #!/bin/bash
-# MySQL Health Check Script for AgenticOS
-# Verifies MySQL is running, restarts if needed, logs results
-# Usage: Run manually or schedule via cron/launchd
+# MySQL Health Check for AgenticOS
+# Pings the local MySQL server and sends a macOS notification when it goes down
+# or comes back. It never tries to restart MySQL itself: that needs sudo, which a
+# background launchd job can't provide.
+# Logs only state changes, so the log stays small.
 
-set -e
-
-MYSQL_PATH="/usr/local/mysql/bin/mysql"
-MYSQL_START="/usr/local/mysql/support-files/mysql.server"
+MYSQLADMIN="/usr/local/mysql/bin/mysqladmin"
 LOG_DIR="$HOME/.agentic-os"
 LOG_FILE="$LOG_DIR/mysql_health.log"
+STATE_FILE="$LOG_DIR/mysql_health.state"
+FIX_CMD="sudo launchctl kickstart -k system/com.oracle.oss.mysql.mysqld"
 
-# Ensure log directory exists
 mkdir -p "$LOG_DIR"
 
-# Function to log messages with timestamp
 log_message() {
-    local level="$1"
-    local message="$2"
-    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
-    echo "[$timestamp] [$level] $message" >> "$LOG_FILE"
-    # Also echo to stdout for manual runs
-    echo "[$timestamp] [$level] $message"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [$1] $2" >> "$LOG_FILE"
 }
 
-# Function to check if MySQL is running
-check_mysql() {
-    if command -v "$MYSQL_PATH" &> /dev/null; then
-        $MYSQL_PATH -u root -e "SELECT 1" > /dev/null 2>&1
-        return $?
-    else
-        log_message "ERROR" "MySQL binary not found at $MYSQL_PATH"
-        return 1
-    fi
+notify() {
+    /usr/bin/osascript -e "display notification \"$2\" with title \"AgenticOS\" subtitle \"$1\" sound name \"Basso\"" >/dev/null 2>&1
 }
 
-# Main logic
-log_message "INFO" "MySQL Health Check started"
-
-if check_mysql; then
-    log_message "OK" "MySQL is running and healthy"
-    exit 0
+# mysqladmin ping exits 0 whenever the server is alive, even if the login is
+# rejected, so no credentials are needed.
+if "$MYSQLADMIN" --connect-timeout=5 -h 127.0.0.1 -P 3306 ping >/dev/null 2>&1; then
+    status="up"
 else
-    log_message "WARN" "MySQL is not responding - attempting restart"
-
-    # Attempt restart
-    if sudo "$MYSQL_START" start >> "$LOG_FILE" 2>&1; then
-        # Wait a moment for MySQL to start
-        sleep 2
-
-        # Verify restart was successful
-        if check_mysql; then
-            log_message "OK" "MySQL restarted successfully"
-            exit 0
-        else
-            log_message "ERROR" "MySQL started but still not responding"
-            exit 1
-        fi
-    else
-        log_message "ERROR" "Failed to restart MySQL - manual intervention required"
-        log_message "ERROR" "Run: sudo /usr/local/mysql/support-files/mysql.server start"
-        exit 1
-    fi
+    status="down"
 fi
+
+previous=$(cat "$STATE_FILE" 2>/dev/null || echo "unknown")
+echo "$status" > "$STATE_FILE"
+
+if [ "$status" = "down" ]; then
+    if [ "$previous" != "down" ]; then
+        log_message "ERROR" "MySQL is not responding on 127.0.0.1:3306. Fix: $FIX_CMD"
+        notify "MySQL is down" "Run: $FIX_CMD"
+    fi
+    exit 1
+fi
+
+if [ "$previous" = "down" ]; then
+    log_message "OK" "MySQL is back up"
+    notify "MySQL is back up" "127.0.0.1:3306 is accepting connections"
+elif [ "$previous" = "unknown" ]; then
+    log_message "OK" "MySQL is running"
+fi
+exit 0

@@ -1,0 +1,269 @@
+# ~/.config Machine-Readable Metadata
+# Version: 1.0
+# Purpose: Enables scripts and automation to understand your configuration structure
+# Last Updated: 2026-10-03
+
+version: "1.0"
+machine_template: "macOS-arm64"
+created_date: "2026-10-03"
+
+# High-level sections of the configuration
+sections:
+  zsh:
+    root: "~/.config/zsh"
+    description: "Shell configuration and initialization"
+    critical_files:
+      - file: "00-env.zsh"
+        role: "environment variable initialization (CRITICAL)"
+        failure_mode: "services fail silently"
+
+    subdirectories:
+      - path: "functions/"
+        purpose: "custom shell functions"
+      - path: "aliases/"
+        purpose: "command aliases"
+      - path: "completions/"
+        purpose: "tab completion scripts"
+      - path: "plugins/"
+        purpose: "plugin configuration"
+
+    environment_variables:
+      - name: "ZSH_CONFIG"
+        source: "00-env.zsh"
+        description: "Root directory for zsh configuration"
+        inherited_by: ["launchagents", "services"]
+        critical: true
+
+      - name: "OLLAMA_HOST"
+        source: "00-env.zsh"
+        description: "Ollama API endpoint"
+        inherited_by: ["services"]
+        default: "http://localhost:11434"
+
+      - name: "BRAIN2_VAULT"
+        source: "00-env.zsh"
+        description: "Brain2 knowledge vault path"
+        inherited_by: ["services"]
+        critical: true
+
+      - name: "ANTHROPIC_API_KEY"
+        source: "00-env.zsh"
+        description: "Anthropic API credentials"
+        inherited_by: ["services"]
+        sensitive: true
+
+      - name: "HUB_MYSQL_PASS"
+        source: "00-env.zsh"
+        description: "MySQL password for hub"
+        inherited_by: ["services"]
+        sensitive: true
+
+  launchagents:
+    root: "~/Library/LaunchAgents"
+    description: "System launch agents for background services"
+    bootstrap_window_ms: 500
+    bootstrap_window_critical: "Must inherit env from ~/.zshrc between T+0.5s and T+2s"
+    depends_on:
+      - "zsh.00-env.zsh"
+
+    agents:
+      - name: "com.agentic-os.sidecar"
+        description: "AgenticOS sidecar service"
+        plist: "com.agentic-os.sidecar.plist"
+        depends_on: ["OLLAMA_HOST", "BRAIN2_VAULT"]
+
+      - name: "com.ollama"
+        description: "Ollama inference server"
+        depends_on: ["OLLAMA_HOST"]
+
+  services:
+    - name: "ollama"
+      type: "inference"
+      port: 11434
+      env_source: "00-env.zsh"
+      env_var: "OLLAMA_HOST"
+      health_check: "curl -s http://localhost:11434/api/version"
+      boot_order: 1
+      depends_on: ["00-env.zsh"]
+
+    - name: "brain2"
+      type: "knowledge-vault"
+      env_source: "00-env.zsh"
+      env_var: "BRAIN2_VAULT"
+      boot_order: 2
+      depends_on: ["00-env.zsh", "ollama"]
+
+    - name: "agentic-os-sidecar"
+      type: "system-orchestration"
+      port: 5130
+      env_source: "00-env.zsh"
+      boot_order: 3
+      depends_on: ["00-env.zsh", "ollama", "brain2"]
+
+# Boot sequence and timing
+boot_sequence:
+  - time_ms: 0
+    phase: "login-shell-start"
+    description: "Login shell initializes"
+
+  - time_ms: 100
+    phase: "zshrc-load"
+    description: "~/.zshrc sources ~/.config/zsh/00-env.zsh"
+
+  - time_ms: 200
+    phase: "env-vars-set"
+    description: "Environment variables available to shell"
+
+  - time_ms: 300
+    phase: "shell-functions-loaded"
+    description: "Custom functions, aliases, completions loaded"
+
+  - time_ms: 500
+    phase: "shell-ready-launchagents-inherit"
+    description: "Login shell ready; LaunchAgents inherit environment"
+    critical: true
+
+  - time_ms: 500-2000
+    phase: "launchagents-wake"
+    description: "LaunchAgents activate, inherit parent env"
+
+  - time_ms: 2000-5000
+    phase: "services-initialize"
+    description: "Services begin startup (Ollama, Brain2, Sidecar)"
+
+  - time_ms: 5000-30000
+    phase: "system-ready"
+    description: "All services online and ready"
+
+# Validation checks
+validations:
+  - name: "zshrc_sources_00env"
+    category: "shell"
+    description: "~/.zshrc properly sources 00-env.zsh"
+    command: "grep -q 'source.*00-env.zsh' ~/.zshrc"
+    failure_impact: "critical"
+    recovery: "Check ~/.zshrc for correct source line"
+
+  - name: "env_vars_set"
+    category: "environment"
+    description: "Environment variables are properly initialized"
+    command: "source ~/.config/zsh/00-env.zsh && [ -n \"$ZSH_CONFIG\" ] && [ -n \"$OLLAMA_HOST\" ]"
+    failure_impact: "critical"
+    recovery: "Check 00-env.zsh for variable definitions"
+
+  - name: "config_directory_exists"
+    category: "filesystem"
+    description: "~/.config/zsh directory exists"
+    command: "[ -d ~/.config/zsh ]"
+    failure_impact: "critical"
+    recovery: "Create directory or run bootstrap sync"
+
+  - name: "critical_files_readable"
+    category: "filesystem"
+    description: "Critical configuration files are readable"
+    command: "[ -r ~/.zshrc ] && [ -r ~/.config/zsh/00-env.zsh ]"
+    failure_impact: "critical"
+    recovery: "Check file permissions"
+
+  - name: "launchagents_loaded"
+    category: "services"
+    description: "LaunchAgents are loaded in system"
+    command: "launchctl list | grep -q agentic"
+    failure_impact: "high"
+    recovery: "Run: launchctl load ~/Library/LaunchAgents/com.agentic-os.sidecar.plist"
+
+  - name: "ollama_responsive"
+    category: "services"
+    description: "Ollama service is responding"
+    command: "curl -s http://localhost:11434/api/version > /dev/null 2>&1"
+    failure_impact: "high"
+    recovery: "Check OLLAMA_HOST env var and service status"
+
+  - name: "brain2_vault_accessible"
+    category: "services"
+    description: "Brain2 vault directory is accessible"
+    command: "[ -d \"$BRAIN2_VAULT\" ]"
+    failure_impact: "high"
+    recovery: "Check BRAIN2_VAULT env var points to valid directory"
+
+# Sync strategies (for replication to other machines)
+sync_strategies:
+  - method: "symlink"
+    description: "Create symlinks from ~/.config to source"
+    pros:
+      - "Changes immediately visible"
+      - "Easy to keep in sync with git"
+    cons:
+      - "Requires source to be stable location"
+      - "Network drives may not support symlinks"
+    recommended_for: "same-machine or trusted NFS"
+
+  - method: "rsync"
+    description: "Mirror directory with rsync"
+    pros:
+      - "Portable across machines"
+      - "Fine-grained sync control"
+    cons:
+      - "Manual sync required"
+      - "No automatic updates"
+    recommended_for: "replication to different machines"
+
+  - method: "git-submodule"
+    description: "Add as git submodule"
+    pros:
+      - "Version control integration"
+      - "Reproducible across machines"
+    cons:
+      - "Requires git repo"
+      - "Submodule complexity"
+    recommended_for: "dotfiles repository"
+
+# Files to sync vs. ignore
+sync_policy:
+  include:
+    - "zsh/"
+    - "scripts/"
+    - "*.md"
+    - "config-metadata.yaml"
+
+  exclude:
+    - "libreoffice/" # app-generated
+    - "*cache*" # auto-generated
+    - "*session*" # session-specific
+
+# Extension points for customization
+customization:
+  - section: "zsh"
+    extension_points:
+      - "~/.config/zsh/custom/" (user additions, .gitignored)
+
+  - section: "launchagents"
+    extension_points:
+      - "~/Library/LaunchAgents/custom/*.plist"
+
+  - section: "environment"
+    extension_points:
+      - "~/.config/zsh/local-env.zsh" (machine-specific, .gitignored)
+
+# Documentation references
+documentation:
+  - file: "CONFIG.md"
+    purpose: "Master index"
+
+  - file: "BOOTSTRAP.md"
+    purpose: "New machine setup"
+
+  - file: "ZSH_GUIDE.md"
+    purpose: "Zsh configuration details"
+
+  - file: "STRUCTURE.md"
+    purpose: "Directory reference"
+
+  - file: "DEPENDENCIES.md"
+    purpose: "System dependency chain"
+
+  - file: "INIT_SEQUENCE.md"
+    purpose: "Boot timeline"
+
+  - file: "TROUBLESHOOTING.md"
+    purpose: "Issue resolution"

@@ -1,3 +1,41 @@
+# ✅ SESSION 2026-10-03 — ~/.config Documentation & Optimization: Phase 1 COMPLETE
+
+Comprehensive documentation of system configuration, dependency mapping, and unknown directory audit. Tony requested "properly documented and optimized" ~/.config. Phase 1 (Documentation & Audit) shipped complete.
+
+## Shipped ✅
+
+**Core Documentation:**
+- `~/.config/QUICK-START.md` — Health checks (4-point verification, <30s), quick troubleshooting paths, emergency recovery procedures
+- `~/.config/TROUBLESHOOTING.md` — Extended 6-scenario guide (login shell, PATH issues, LaunchAgent timing, Ollama connection, Brain2 failures, performance tuning) with detailed diagnostics and fixes
+- `~/.config/UNKNOWN-AUDIT.md` — Audit of 5 experimental directories (aerospace 13M, cagent 4K, opencode 57M, shuffle 96B, superpowers 10K); cleanup recommendations: archive 3, delete 2, saves ~620KB with zero risk
+- `~/Codehome/config-dependency-map.md` — Full cascade: ~/.zshrc → $ZSH_CONFIG → 00-env.zsh (CRITICAL) → LaunchAgents/AgenticOS/Brain2; failure modes ranked by impact; recovery procedures per component
+- `~/Codehome/launch-sequence-timeline.md` — Precise startup timing (T+0-0.5s shell, T+0.5-2s LaunchAgents, T+2-5s Ollama load, T+5-30s Brain2 index, T+5-10s ready); environment inheritance window documented
+- `~/.config/CONFIG.md` — Updated with Phase 1 docs references + next-phase roadmap
+
+**Key Findings:**
+- Single source of truth: $ZSH_CONFIG environment variable cascades entire system
+- LaunchAgent critical timing window: T+0.5s to T+2s (must inherit ~/.zshrc env by then)
+- OLLAMA_HOST, BRAIN2_VAULT, and 5+ env vars flow from 00-env.zsh through login shell to all services
+- Failure cascade: ~/.zshrc broken → everything fails; 00-env.zsh broken → services fail silently
+- Unknown dirs: aerospace/opencode/superpowers worth archiving (experimental); cagent/shuffle safe to delete (2 years dead)
+
+**Files on User's Mac:**
+- Codehome/config-dependency-map.md ✅
+- Codehome/launch-sequence-timeline.md ✅
+- ~/.config/QUICK-START.md ✅
+- ~/.config/TROUBLESHOOTING.md ✅
+- ~/.config/UNKNOWN-AUDIT.md ✅
+- ~/.config/CONFIG.md (updated) ✅
+
+## Next Phase Options (User Decision Needed)
+
+**Phase 2: Consolidation** (3 hours) — Move aerospace/opencode/superpowers → _archive/, delete cagent/shuffle, test  
+**Phase 3: Version Control** (2 hours, optional) — Git strategy for ~/.config + deployment script  
+**Phase 4: AgenticOS Consolidation** (2 hours, future) — Centralize OLLAMA_HOST, inference settings  
+**Phase 5: Multi-Machine Sync** (3 hours, if needed) — Shared dotfiles repo  
+
+---
+
 # ⏹ SESSION 2026-08-09 — OSA ENHANCEMENT PLAN + memory_mcp DESIGN ✅ · idea-capture workflow shipped · CONTINUATION cleaned (208K→24K)
 
 Chat-surface planning + housekeeping with Tony. No app code shipped — docs, a Brain2 capture workflow, and session hygiene.

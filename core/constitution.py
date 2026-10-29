@@ -66,6 +66,24 @@ DEFAULT_VOICE: dict = {
     # OSA never answers — or re-wakes — itself). 0 effectively disables it.
     "echo_cooldown_s": 1.0,
     "min_rms": 0.02,             # energy gate for speech frames (0 disables)
+    # Speaker verification (2026-08-14): reject audio that isn't the enrolled
+    # voice BEFORE it reaches STT — filters TV, other voices, background
+    # chatter. Opt-in (default False). Enroll first with
+    # ``python -m osa_voice.enroll``; the accept threshold is data-derived at
+    # enrollment and stored IN the voiceprint. ``speaker_verify_threshold``
+    # here is an optional override (0.0 = use the voiceprint's own value).
+    # The gate FAILS OPEN on any error/missing voiceprint — verification can
+    # never brick voice input. See ``osa_voice.speaker_id``.
+    "speaker_verify_enabled": False,
+    # Also gate the WAKE-detection burst (not just commands): a TV/other voice
+    # saying "Osa" won't even earn the "Yes?" ack. Sub-feature of
+    # speaker_verify_enabled; default False — a bare wake is short audio and a
+    # rejected wake is a silent miss, so calibrate (log mode) before enabling.
+    "speaker_verify_wake": False,
+    "speaker_verify_mode": "block",   # "block" rejects sub-threshold; "log" only records
+    "speaker_verify_threshold": 0.0,  # 0 = use the voiceprint's derived threshold
+    "voiceprint_path": "~/.agentic-os/voiceprint.npz",
+    "speaker_verify_log": "~/.agentic-os/voiceprint_scores.jsonl",
     "mute": False,               # global output mute (runtime-flippable)
 }
 

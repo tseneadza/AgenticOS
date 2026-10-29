@@ -1,0 +1,100 @@
+#!/bin/zsh
+# ~/.zshrc — Main Zsh configuration file
+# Auto-sources all configuration from ~/.config/zsh/ in alphabetical order
+
+export ZSH_CONFIG="${ZSH_CONFIG:-$HOME/.config}"
+
+# ============================================================================
+# Auto-source all .zsh config files in alphabetical order
+# ============================================================================
+# Files are sourced in order: 00-env.zsh, aliases.zsh, functions.zsh, options.zsh
+# (Prefix with numbers to control sourcing order)
+
+if [[ -d "$ZSH_CONFIG/zsh" ]]; then
+    for config_file in "$ZSH_CONFIG/zsh"/*.zsh; do
+        [[ -f "$config_file" ]] && source "$config_file"
+    done
+fi
+
+# ============================================================================
+# Interactive Configuration Browser
+# ============================================================================
+
+[[ -f "$ZSH_CONFIG/show-config-function.zsh" ]] && source "$ZSH_CONFIG/show-config-function.zsh"
+
+# ============================================================================
+# Prompt Setup
+# ============================================================================
+# Choose one prompt system below. Uncomment the one you want to use.
+
+# Option 1: Powerlevel10k (fast, git-aware, fancy fonts)
+# See https://github.com/romkatv/powerlevel10k
+if [[ -f "$HOME/.p10k.zsh" ]]; then
+    # Load Powerlevel10k instant prompt
+    if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+        source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+    fi
+
+    # Initialize Powerlevel10k
+    if (( ${+commands[p10k]} )); then
+        source /opt/homebrew/opt/powerlevel10k/share/powerlevel10k/powerlevel10k.zsh-theme 2>/dev/null || source /usr/local/opt/powerlevel10k/share/powerlevel10k/powerlevel10k.zsh-theme 2>/dev/null
+        source "$HOME/.p10k.zsh"
+    fi
+fi
+
+# Option 2: Oh My Posh (cross-platform, highly customizable)
+# See https://ohmyposh.dev
+# Uncomment to use instead of Powerlevel10k
+# eval "$(oh-my-posh init zsh --config "$ZSH_CONFIG/ohmyposh/config.toml")"
+
+# Option 3: Simple built-in prompt (if neither P10K nor OMP is set up)
+# This is a fallback if no prompt is configured
+if [[ -z "$PROMPT" ]] && [[ ! -f "$HOME/.p10k.zsh" ]]; then
+    PROMPT='%F{blue}%~%f %F{green}❯%f '
+fi
+
+# ============================================================================
+# Oh My Zsh (optional plugin framework)
+# ============================================================================
+# Uncomment if you want to use Oh My Zsh for plugins
+# Note: Source after environment variables, before plugins
+
+# export ZSH="$HOME/.oh-my-zsh"
+# ZSH_THEME="powerlevel10k/powerlevel10k"
+# plugins=(git brew macos python node npm)
+# source "$ZSH/oh-my-zsh.sh"
+
+# ============================================================================
+# Additional Completions (homebrew, custom, etc)
+# ============================================================================
+
+# Add homebrew completions if available
+if [[ -d "/opt/homebrew/share/zsh/site-functions" ]]; then
+    fpath=(/opt/homebrew/share/zsh/site-functions $fpath)
+fi
+
+# Initialize zsh completion system
+autoload -U compinit && compinit -C
+
+# ============================================================================
+# Local Configuration (Machine-Specific, Not in Git)
+# ============================================================================
+# Use ~/.zshrc.local for any machine-specific setup that shouldn't be committed
+
+if [[ -f "$HOME/.zshrc.local" ]]; then
+    source "$HOME/.zshrc.local"
+fi
+
+# ============================================================================
+# Final Setup & Status
+# ============================================================================
+
+# Optional: Show loaded configuration status in verbose mode
+if [[ "${DEBUG_ZSH:-0}" == "1" ]]; then
+    echo "✓ Zsh configuration loaded from $ZSH_CONFIG/zsh/"
+    echo "  - Environment: 00-env.zsh"
+    echo "  - Options: options.zsh"
+    echo "  - Aliases: aliases.zsh"
+    echo "  - Functions: functions.zsh"
+    echo "  - Config Browser: show-config"
+fi

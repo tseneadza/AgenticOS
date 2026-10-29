@@ -76,7 +76,9 @@ OSA_SYSTEM = (
     "spoken sentence or two — DO NOT call any tool. Describing what a tool does "
     "is NOT using it: never call app_status, apps_health, system_health, "
     "start_app, stop_app, or any tool merely to answer what you can do. Use "
-    "introspect ONLY if asked for a specific detail those sections don't show. "
+    "introspect ONLY if asked for a specific detail those sections don't show; "
+    "a broad 'what can you do' is NOT such a detail — answer from the sections "
+    "above with ZERO tool calls, and NEVER emit more than one introspect call. "
     "And NEVER write a tool call as text; either invoke the tool or just "
     "answer.\n"
     "- The bound tool roster and how to invoke each is shown below (a generated 'How to map requests' section plus the 'Bound tools' list); use the matching tool "
@@ -1482,6 +1484,17 @@ LOCAL_TOOL_NAMES = frozenset({
     "list_recent_mail", "read_email", "send_mail",
 })
 
+# Tools a SELF-CAPABILITY turn ("what tools do you have?") may CALL. Read-only
+# status tools only: observed 2026-10-10 — a 7B answered exactly that question
+# by firing start_app + stop_app on a real app. The prompt and Self block still
+# describe the FULL toolset (that is how OSA answers without a tool call); this
+# set only limits what the model can actually invoke on such a turn. Must stay
+# a subset of LOCAL_TOOL_NAMES and must never contain a mutating tool.
+SELF_QUERY_TOOL_NAMES = frozenset({
+    "introspect", "get_time", "system_health", "app_status",
+    "apps_health", "list_projects",
+})
+
 
 def build_tools(toolbox: OSAToolbox, only: frozenset[str] | None = None) -> list:
     """Wrap an OSAToolbox's methods as LangChain StructuredTools.
@@ -1561,6 +1574,62 @@ def _prompt_with_tool_manifest(tools: list) -> str:
     )
 
 
+# Phase 17x — post-model guard against runaway tool-call arrays.
+# A small local brain can emit ONE AIMessage carrying a flood of identical tool
+# calls (observed: ~250 duplicate `introspect` calls on a single "what can you
+# do" turn). Unguarded, the ReAct loop EXECUTES every one — wasted local compute
+# plus a checkpointer thread bloated with hundreds of ToolMessages that slow
+# every later turn — and the chat pane renders a chip per call. This hook runs
+# after the model, BEFORE the tools node: it collapses exact-duplicate
+# (name, args) calls to their first occurrence and caps the distinct set. It is
+# fail-safe by construction — it only ever REMOVES calls (never adds, executes
+# more, or rewrites args), keeps each surviving call's id AND the message id (so
+# add_messages REPLACES in place and ToolNode still pairs results), and no-ops on
+# every normal turn (0 or 1 tool call).
+_MAX_TOOL_CALLS_PER_STEP = 12
+
+
+def _dedupe_and_cap_tool_calls(state: Any) -> dict:
+    messages = (
+        state.get("messages") if isinstance(state, dict)
+        else getattr(state, "messages", None)
+    )
+    if not messages:
+        return {}
+    last = messages[-1]
+    calls = getattr(last, "tool_calls", None) or []
+    if len(calls) <= 1:
+        return {}
+
+    def _key(call: dict) -> tuple:
+        try:
+            args = json.dumps(call.get("args", {}), sort_keys=True, default=str)
+        except Exception:  # noqa: BLE001 — odd args: repr is a stable enough key
+            args = repr(call.get("args", {}))
+        return (call.get("name"), args)
+
+    seen: set = set()
+    kept: list = []
+    for call in calls:
+        key = _key(call)
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(call)
+        if len(kept) >= _MAX_TOOL_CALLS_PER_STEP:
+            break
+    if len(kept) == len(calls):
+        return {}  # nothing collapsed — leave the message untouched
+
+    # Rebuild the SAME message (same .id) with only the surviving calls so the
+    # add_messages reducer REPLACES rather than appends.
+    try:
+        new_last = last.model_copy(update={"tool_calls": kept})
+    except Exception:  # noqa: BLE001 — never let the guard break agent execution
+        return {}
+    return {"messages": [new_last]}
+
+
 def build_agent(
     model_id: str | None = None,
     *,
@@ -1571,6 +1640,7 @@ def build_agent(
     checkpointer: Any | None = None,
     system_suffix: str | None = None,
     voice_aware: bool = False,
+    self_query: bool = False,
 ):
     """Build a compiled LangGraph ReAct OSA agent over the toolbox.
 
@@ -1581,6 +1651,9 @@ def build_agent(
     ``system_suffix`` is a dynamic tail appended to the composed system prompt
     — the chat route injects the per-turn brain-status line through it
     (``brain_prompt_line``) so OSA knows its brain without a tool call.
+    ``self_query=True`` (2026-10-10) limits the tools the model can CALL to the
+    read-only ``SELF_QUERY_TOOL_NAMES``; the prompt/Self block still describe
+    the full toolset so OSA answers capability questions without a tool call.
     ``voice_aware=True`` (2026-07-09) inserts ``VOICE_AWARENESS_LINE`` so OSA
     knows it has ears + a voice when the Constitution's voice block is live —
     it sits BEFORE ``system_suffix`` so the brain line stays the very tail
@@ -1624,7 +1697,10 @@ def build_agent(
         prompt = f"{prompt}\n\n{VOICE_AWARENESS_LINE}"
     if system_suffix:
         prompt = f"{prompt}\n\n{system_suffix}"
-    kwargs: dict[str, Any] = {"prompt": prompt}
+    kwargs: dict[str, Any] = {"prompt": prompt, "post_model_hook": _dedupe_and_cap_tool_calls}
     if checkpointer is not None:
         kwargs["checkpointer"] = checkpointer
-    return create_react_agent(model, tools, **kwargs)
+    callable_tools = tools
+    if self_query:
+        callable_tools = [t for t in tools if t.name in SELF_QUERY_TOOL_NAMES]
+    return create_react_agent(model, callable_tools, **kwargs)

@@ -35,6 +35,59 @@ input (shared graph, persona, model routing, 14b confirm flow), then the
    `not_implemented` 409 — that's the expected skeleton behaviour).
 6. Mute any time: `curl -X POST http://127.0.0.1:5130/api/osa/voice/mute -H 'Content-Type: application/json' -d '{"mute": true}'`.
 
+## Speaker verification — "is this Tony?" (2026-08-14)
+
+An optional, on-device gate that rejects audio that isn't the enrolled voice
+**before** it reaches STT — filtering TV, background chatter, and other
+voices so they never become commands. Torch-free, **zero new dependencies**
+(pure `numpy`); the core lives in `osa_voice/speaker_id.py`.
+
+**How it works.** Each utterance → MFCCs (+deltas) → mean & std across voiced
+frames → L2-normalized 48-d embedding. It's compared by cosine similarity
+against an enrolled voiceprint (max over several enrolled phrases); below the
+accept threshold, the audio is dropped before `_transcribe`. The gate slots
+into `_passes_speaker_gate`, called on the **PTT command** path and the
+**wake-loop command** path (including the wake-free follow-up window — the
+riskiest injection point for a TV).
+
+Optionally (`speaker_verify_wake: true`) the **wake-detection burst** itself
+is gated too, so a TV/other voice saying "Osa" doesn't even earn the "Yes?"
+ack. It's a separate flag because a bare wake is short audio and a rejected
+wake is a *silent miss* — calibrate in `log` mode before turning it on. When
+the wake burst is verified, the same buffer isn't re-checked at the command
+stage (no double-log).
+
+**Fail-open by contract.** Disabled, not-enrolled, too-short audio, or any
+error → the audio passes through. Verification can never brick voice input.
+
+**Enroll once** (standalone, opens the mic — not part of the sidecar):
+
+```
+cd ~/Codehome/AgenticOS
+./.venv/bin/python -m osa_voice.enroll
+```
+
+Read the handful of phrases it prompts; it derives the accept threshold from
+the spread of *your own* phrases (so "block from day one" is data-driven, not
+a blind constant) and writes `~/.agentic-os/voiceprint.npz`.
+
+**Turn it on** in `config/constitution.yaml` under `voice:`
+
+```yaml
+voice:
+  speaker_verify_enabled: true
+  speaker_verify_mode: block   # or 'log' to record scores without rejecting
+  speaker_verify_wake: false   # true also gates the wake burst (a TV's "Osa"
+                               # earns no "Yes?"); calibrate in log mode first
+```
+
+Every decision is appended to `speaker_verify_log`
+(default `~/.agentic-os/voiceprint_scores.jsonl`: `score`, `threshold`,
+`passed`, `mode`) so you can retune. `speaker_verify_threshold` (default 0 =
+use the voiceprint's derived value) is an optional manual override.
+Re-running `enroll` rewrites the voiceprint and is picked up **without** a
+sidecar restart (mtime-invalidated cache).
+
 ## Latency budget (design §3.4, instrumented via `mark()`)
 
 | Hop | Target |

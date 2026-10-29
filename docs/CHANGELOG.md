@@ -1,3 +1,42 @@
+## 2026-08-14 — OSA voice: speaker verification gate ("is this Tony?")
+
+Added an optional, on-device speaker-verification filter that rejects audio
+that isn't the enrolled voice **before** it reaches STT — TV, background
+chatter, and other voices no longer become commands. **Torch-free, zero new
+dependencies** (pure `numpy`, already imported by the pipeline).
+
+- **`osa_voice/speaker_id.py`** (new, pure/mic-free): MFCC(+delta) → mean&std
+  → L2-normalized 48-d voice embedding; cosine scoring (max over enrolled
+  phrases); `derive_threshold` sets the accept bar from the spread of the
+  user's own enrollment phrases; `.npz` voiceprint save/load (returns None on
+  any corruption → fail-open).
+- **`osa_voice/enroll.py`** (new, standalone): `python -m osa_voice.enroll`
+  captures a few phrases via the pipeline's own `_capture_utterance` (so
+  enrolled embeddings match the runtime distribution), derives the threshold,
+  writes `~/.agentic-os/voiceprint.npz`, and prints the config to enable.
+- **`osa_voice/pipeline.py`**: `_passes_speaker_gate` (fail-open;
+  block/log modes; JSONL score log; mtime-cached voiceprint) inserted between
+  `_capture_utterance` and `_transcribe` on the **PTT** path and the
+  **wake-loop command** path (covers the wake-free follow-up window).
+  Optionally (`speaker_verify_wake`) the **wake-detection burst** is gated too
+  — a TV's "Osa" earns no "Yes?" ack — with a `wake_burst_verified` flag so
+  the same buffer isn't re-checked/double-logged at the command stage.
+- **`core/constitution.py`**: 6 new `DEFAULT_VOICE` keys —
+  `speaker_verify_enabled` (default False), `speaker_verify_wake` (False),
+  `speaker_verify_mode` ("block"), `speaker_verify_threshold` (0 = use
+  voiceprint's), `voiceprint_path`, `speaker_verify_log`.
+- **Tests**: `gui/sidecar/tests/test_osa_speaker_id.py` — 18 mic-free tests
+  (embedding shape/determinism, speaker separation, threshold derivation,
+  voiceprint I/O, the gate's fail-open + block/log contract, and the
+  wake-burst gate wired through a one-pass `_wake_loop`). Full voice suite
+  green (77 existing + 18 new).
+
+Deliberately **not** built (per plan review): `librosa` dependency (replaced
+by pure-numpy MFCC); voice-command enrollment (standalone script is the
+source of truth). Design rationale + insertion-point analysis in
+`docs/OSA_ENHANCEMENT_PLAN.md` is unaffected; this is documented in
+`osa_voice/README.md` (§ Speaker verification).
+
 ## 2026-08-10 — App-Launch Hardening: fleet verification + spawn-PATH fix
 
 Live-verified the 25 manageable Codehome apps (bounded sequential

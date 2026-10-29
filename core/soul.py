@@ -126,8 +126,12 @@ _MEMORY_SCAFFOLD = (
 def remember(note: str, *, source: str = "agent") -> str:
     """Append a timestamped memory to ``Memory.md``.
 
+    Duplicate-safe: if the note text (case-insensitive, stripped) already
+    appears anywhere in the existing memory log, the write is skipped and a
+    notice is returned instead of creating a duplicate entry.
+
     Append-only and bounded to the memory file. Returns a short confirmation
-    (or an ``ERROR:`` string the caller/LLM can surface).
+    (or an ``ERROR:`` / ``DUPLICATE:`` string the caller/LLM can surface).
     """
     note = (note or "").strip()
     if not note:
@@ -139,9 +143,28 @@ def remember(note: str, *, source: str = "agent") -> str:
 
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     line = f"- {stamp} ({source}): {note}\n"
+
     with _lock:
         try:
             existing = path.read_text(encoding="utf-8") if path.exists() else ""
+
+            # ── Duplicate guard ───────────────────────────────────────────────
+            # Compare note text only (strip timestamps/sources so re-saves of
+            # the same fact are caught even if the stamp differs).
+            note_lower = note.lower()
+            for raw_line in existing.splitlines():
+                # Each memory line looks like:
+                #   - 2026-08-11 00:09 (osa): <note text>
+                # Strip the leading bullet + date + source to get bare note.
+                if raw_line.startswith("- "):
+                    # Find the ): separator; everything after is the note.
+                    sep = raw_line.find("): ")
+                    if sep != -1:
+                        existing_note = raw_line[sep + 3:].strip().lower()
+                        if existing_note == note_lower:
+                            return f"DUPLICATE: already in memory — {note}"
+            # ─────────────────────────────────────────────────────────────────
+
             if not existing.strip():
                 existing = _MEMORY_SCAFFOLD
             if not existing.endswith("\n"):

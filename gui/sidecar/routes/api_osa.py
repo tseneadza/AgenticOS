@@ -366,8 +366,9 @@ def _retry_turn_local(message: str, thread_id: str, approval_fn, brain_line: str
         agent = osa_agent.build_agent(
             local_id, approval_fn=approval_fn, checkpointer=checkpointer,
             system_suffix=brain_line, voice_aware=_voice_is_on(),
+            self_query=osa_agent.is_self_query(message),
         )
-        config = {"configurable": {"thread_id": thread_id}}
+        config = {"configurable": {"thread_id": thread_id}, "recursion_limit": _AGENT_RECURSION_LIMIT}
         _heal_pending_interrupt(agent, config)
         result = agent.invoke(
             {"messages": [{"role": "user", "content": message}]}, config=config
@@ -476,6 +477,14 @@ def _scrub_reply(reply: str, brain_line: str | None, *, escalated: bool) -> str:
     if escalated and reply and "claude" not in reply.lower():
         reply = f"{reply.rstrip()} {_ESCALATION_CLAUSE}"
     return reply
+
+
+# Hard ceiling on ReAct supersteps per turn (2026-10-10). LangGraph's installed
+# default is 10007 — effectively unlimited — and a weak local model that keeps
+# calling the same tool never stops on its own (observed: 68+ model calls, and it
+# kept running server-side after the client disconnected). 25 supersteps is
+# ~12 tool cycles: ample for any legitimate turn, fatal to a runaway loop.
+_AGENT_RECURSION_LIMIT = 25
 
 
 @router.post("/api/osa/chat")
@@ -615,8 +624,9 @@ def osa_chat(body: OSAChat) -> dict:
         agent = osa_agent.build_agent(
             model_id, approval_fn=approval_fn, checkpointer=checkpointer,
             system_suffix=brain_line, voice_aware=_voice_is_on(),
+            self_query=osa_agent.is_self_query(message),
         )
-        config = {"configurable": {"thread_id": thread_id}}
+        config = {"configurable": {"thread_id": thread_id}, "recursion_limit": _AGENT_RECURSION_LIMIT}
         # Heal a parked interrupt left by a gated tool on the OTHER (WS) path
         # before appending this turn, else the shared thread yields a dangling
         # tool call → INVALID_CHAT_HISTORY (2026-07-21).
@@ -1082,6 +1092,13 @@ async def _pump_stream(agent, payload, config, ws: WebSocket, trace: list) -> di
 
     threading.Thread(target=worker, daemon=True).start()
     outcome: dict = {"interrupt": None, "last_text": "", "error": None}
+    # Collapse runaway tool-call arrays (a small local brain can emit hundreds
+    # of identical `introspect` calls in one turn — see the osa_agent
+    # post_model_hook). Dedupe by (name, args) so the trace + chat pane get one
+    # chip per DISTINCT call, capped as a backstop even if the hook is bypassed.
+    import json as _json
+    _seen_calls: set = set()
+    _EMIT_TOOL_CALL_CAP = 12
     try:
         while True:
             kind, mode, item = await q.get()
@@ -1111,7 +1128,18 @@ async def _pump_stream(agent, payload, config, ws: WebSocket, trace: list) -> di
                     for m in update.get("messages", []) or []:
                         calls = getattr(m, "tool_calls", None) or []
                         for call in calls:
-                            entry = {"tool": call.get("name"), "args": call.get("args", {})}
+                            name = call.get("name")
+                            args = call.get("args", {})
+                            try:
+                                key = (name, _json.dumps(args, sort_keys=True, default=str))
+                            except Exception:  # noqa: BLE001
+                                key = (name, repr(args))
+                            if key in _seen_calls:
+                                continue
+                            if len(_seen_calls) >= _EMIT_TOOL_CALL_CAP:
+                                continue
+                            _seen_calls.add(key)
+                            entry = {"tool": name, "args": args}
                             trace.append(entry)
                             await ws.send_json({"type": "tool_start", **entry})
                         if m.__class__.__name__ == "ToolMessage":
@@ -1234,8 +1262,9 @@ async def osa_chat_ws(ws: WebSocket) -> None:
         agent = osa_agent.build_agent(
             model_id, approval_fn=_ws_approval_fn, checkpointer=checkpointer,
             system_suffix=brain_line, voice_aware=_voice_is_on(),
+            self_query=(resume_val is None and osa_agent.is_self_query(message)),
         )
-        config = {"configurable": {"thread_id": thread_id}}
+        config = {"configurable": {"thread_id": thread_id}, "recursion_limit": _AGENT_RECURSION_LIMIT}
         await ws.send_json({
             "type": "start", "thread_id": thread_id, "model": model_id,
             "route": route, "pinned_model": pin, "escalated": escalated,

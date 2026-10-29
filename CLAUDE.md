@@ -24,6 +24,30 @@ repo must follow this cycle:
 6. Prefer cheap verification (targeted greps, single builds) over broad
    re-exploration to conserve budget.
 
+## Debugging rule (evidence over theory, locked 2026-08-14)
+
+For any bug, error, regression, or "still broken / same behaviour" report,
+**load and follow the `debug-discipline` skill BEFORE theorizing or editing**
+(`~/.claude/skills/debug-discipline/`). The non-negotiables:
+
+1. **Reproduce on the REAL failing path first.** If the user hits it via the
+   WebSocket chat UI, reproduce over that WebSocket — never validate on an
+   easier adjacent path (a sync POST route, a unit test with synthetic input)
+   and call it proof. (This rule exists because a WS-streaming hang was
+   repeatedly mis-called "fixed" off clean POST + unit-test runs, 2026-08-14.)
+2. **"Fixed" requires re-reproducing the fix on that same path** and watching
+   the symptom disappear. Green tests / clean smoke tests on the wrong path are
+   not verification.
+3. **Believe the user over your own indirect tests.** "Still broken" is ground
+   truth; go find what your test missed.
+4. **Every claim points at an observation made this session** (a log line, a
+   captured frame, real output) — not at code-reading. Reading code makes
+   hypotheses, never conclusions.
+5. **Attribute cause only with a with/without experiment** on the real path
+   (stash/toggle → restart → reprobe); confirm the running process actually
+   loaded the change (start-time vs edit-time, grep the running file, right
+   venv/port/bundle) before concluding anything.
+
 ## Glossary rule
 
 **Read `docs/GLOSSARY.md` early in any session** (mirrored at

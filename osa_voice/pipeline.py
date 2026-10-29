@@ -130,6 +130,12 @@ class VoiceService:
         # captures OSA's own TTS reply; comparing this start against playback
         # (see _capture_was_echo) lets us drop those self-heard bursts.
         self._last_capture_start: float = 0.0
+        # Speaker verification (2026-08-14): cached voiceprint (mtime-keyed so
+        # a re-enroll is picked up without a restart) and a once-only "enabled
+        # but not enrolled" warning latch. See _passes_speaker_gate.
+        self._voiceprint: dict | None = None
+        self._voiceprint_mtime: float | None = None
+        self._voiceprint_missing_logged = False
 
     # ------------------------------------------------------------------ #
     # Introspection
@@ -286,6 +292,18 @@ class VoiceService:
             self.mark("wake")  # PTT is a synthetic wake
             self.stop_speaking()  # barge-in: pressing PTT cancels playback
             audio = self._capture_utterance()
+            # Speaker gate (2026-08-14): verify it's the enrolled voice BEFORE
+            # STT so TV/other voices never become commands. Fails open.
+            passed, _score = self._passes_speaker_gate(audio)
+            if not passed:
+                with self._lock:
+                    self._state = self._resting_state()
+                return {
+                    "ok": False,
+                    "state": self._state,
+                    "reason": "voice not recognized",
+                    "transcript": "",
+                }
             text = self._transcribe(audio)
             if not text:
                 with self._lock:
@@ -530,6 +548,24 @@ class VoiceService:
                         with self._lock:
                             self._state = self._resting_state()
                         continue  # not addressed to OSA — burst discarded
+                # Wake-burst speaker gate (2026-08-14, opt-in via
+                # ``speaker_verify_wake``): verify the WAKE utterance itself is
+                # the enrolled voice BEFORE any wake side-effect (ack,
+                # barge-in, or command) — so a TV/other voice saying "Osa"
+                # doesn't even earn a "Yes?". Independently toggled from the
+                # command gate because a bare wake is short audio and a
+                # rejected wake is a silent miss; fails open on short audio
+                # (extract returns None) exactly like the command gate. Sub-
+                # feature of speaker_verify_enabled (the gate no-ops when off).
+                wake_burst_verified = False
+                if self._config.get("speaker_verify_wake", False):
+                    passed, _score = self._passes_speaker_gate(audio)
+                    if not passed:
+                        logger.info("speaker gate: rejected wake burst %r", heard.strip()[:60])
+                        with self._lock:
+                            self._state = self._resting_state()
+                        continue
+                    wake_burst_verified = True
                 self.mark("wake")
                 self.stop_speaking()  # barge-in (§3.3)
                 if not command:
@@ -540,6 +576,22 @@ class VoiceService:
                     )
                     audio = self._capture_utterance()
                     command = self._transcribe(audio)
+                    wake_burst_verified = False  # fresh audio — re-verify below
+                # Speaker gate (2026-08-14): verify the command utterance is
+                # the enrolled voice before we act on it. ``audio`` holds the
+                # buffer that produced ``command`` in every branch (the wake
+                # burst, or the bare-"Osa" re-capture above). This also covers
+                # the wake-free follow-up window, the riskiest injection point
+                # for a TV. Fails open (disabled/not-enrolled/error => pass).
+                # Skipped when the wake burst that produced this same buffer was
+                # already verified above (no double-check / double-log).
+                if command and not wake_burst_verified:
+                    passed, _score = self._passes_speaker_gate(audio)
+                    if not passed:
+                        logger.info("speaker gate: rejected wake command %r", command[:80])
+                        with self._lock:
+                            self._state = self._resting_state()
+                        continue
                 if command:
                     # Run the turn OFF-loop so we keep listening during the
                     # LLM round-trip + reply playback. One turn at a time —
@@ -742,6 +794,108 @@ class VoiceService:
         with self._lock:
             self._stt_models[size] = model
         return model
+
+    def _load_voiceprint(self):
+        """Return the enrolled voiceprint dict, cached + mtime-invalidated.
+
+        None when there's no file on disk or it fails to parse — the caller
+        (``_passes_speaker_gate``) treats None as "no voiceprint => pass".
+        Re-enrolling rewrites the file, bumping its mtime, so the next call
+        reloads it without a sidecar restart.
+        """
+        from pathlib import Path
+
+        raw = str(self._config.get("voiceprint_path", "~/.agentic-os/voiceprint.npz") or "")
+        path = Path(raw).expanduser()
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:  # missing file
+            with self._lock:
+                self._voiceprint = None
+                self._voiceprint_mtime = None
+            return None
+        with self._lock:
+            if self._voiceprint is not None and self._voiceprint_mtime == mtime:
+                return self._voiceprint
+        from osa_voice import speaker_id
+
+        vp = speaker_id.load_voiceprint(str(path))
+        with self._lock:
+            self._voiceprint = vp
+            self._voiceprint_mtime = mtime
+        return vp
+
+    def _passes_speaker_gate(self, audio: bytes) -> tuple[bool, float | None]:
+        """Speaker-verify an utterance before it reaches ``_transcribe``.
+
+        The filter the plan slots between capture and STT (2026-08-14):
+        extract a voice embedding, cosine-score it against the enrolled
+        voiceprint, and reject sub-threshold audio (TV, other voices) so it
+        never becomes a command.
+
+        FAILS OPEN by contract — disabled, not-enrolled, too-short, or ANY
+        error lets the audio through. Verification can never brick voice
+        input. In ``log`` mode it always passes but records the would-be
+        decision (calibration); in ``block`` mode it returns the real verdict.
+
+        Returns ``(passed, score)``; ``score`` is None when no scoring ran.
+        """
+        try:
+            if not bool(self._config.get("speaker_verify_enabled", False)):
+                return True, None
+            if not audio:
+                return True, None  # empty capture — _transcribe will no-op anyway
+            vp = self._load_voiceprint()
+            if vp is None:
+                if not self._voiceprint_missing_logged:
+                    logger.warning(
+                        "speaker_verify_enabled but no voiceprint at %s — passing "
+                        "all audio. Enroll: python -m osa_voice.enroll",
+                        self._config.get("voiceprint_path"),
+                    )
+                    self._voiceprint_missing_logged = True
+                return True, None
+            from osa_voice import speaker_id
+
+            emb = speaker_id.extract_embedding(audio)
+            if emb is None:
+                return True, None  # too short to characterize — don't reject
+            score = speaker_id.score_embedding(emb, vp["embeddings"])
+            override = self._config.get("speaker_verify_threshold", 0.0)
+            threshold = float(override) if override else float(vp["threshold"])
+            passed = score >= threshold
+            mode = str(self._config.get("speaker_verify_mode", "block") or "block").lower()
+            self._log_speaker_score(score, threshold, passed, mode)
+            if not passed:
+                logger.info("speaker gate: score %.3f < %.3f (mode=%s)", score, threshold, mode)
+            if mode == "log":
+                return True, score  # calibration — never actually reject
+            return passed, score
+        except Exception as exc:  # noqa: BLE001 — verification must never crash voice
+            logger.warning("speaker gate error (passing through): %s", exc)
+            return True, None
+
+    def _log_speaker_score(self, score: float, threshold: float, passed: bool, mode: str) -> None:
+        """Append one JSONL row of the verification decision (best-effort)."""
+        try:
+            import json
+            from pathlib import Path
+
+            raw = str(self._config.get("speaker_verify_log", "") or "")
+            if not raw:
+                return
+            p = Path(raw).expanduser()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            with p.open("a") as f:
+                f.write(json.dumps({
+                    "ts": time.time(),
+                    "score": round(float(score), 4),
+                    "threshold": round(float(threshold), 4),
+                    "passed": bool(passed),
+                    "mode": mode,
+                }) + "\n")
+        except Exception:  # noqa: BLE001 — logging must never affect the turn
+            pass
 
     def _transcribe(self, audio: bytes, *, size: str | None = None) -> str:
         """Transcribe an utterance with faster-whisper (voice-IN, 2026-07-08).

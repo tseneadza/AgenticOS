@@ -1064,6 +1064,24 @@ const AGENT_SESSION = "gui";
 // feed is capped (slice(-200)) and reply text streams one event per token, so a
 // single answer evicts the RUN_STARTED markers that anchor earlier turns. Folding
 // incrementally into long-lived state keeps the whole session's log intact.
+// Collapse consecutive identical (tool, args) tool entries into one chip
+// carrying a `count`. Used by the history-restore + tool_trace paths so a
+// bloated thread rehydrates as `introspect ×N`, matching the live-stream
+// coalescing in handleFrame/foldAgentEvent.
+function coalesceTools(tools) {
+  const out = [];
+  for (const tc of tools || []) {
+    const last = out[out.length - 1];
+    if (last && last.tool === tc.tool
+        && JSON.stringify(last.args) === JSON.stringify(tc.args)) {
+      last.count = (last.count || 1) + 1;
+    } else {
+      out.push({ ...tc, count: tc.count || 1 });
+    }
+  }
+  return out;
+}
+
 function foldAgentEvent(acc, e) {
   const id = e.run_id;
   if (!id || !String(id).startsWith("agt-")) return false;
@@ -1084,7 +1102,15 @@ function foldAgentEvent(acc, e) {
       if (t && e.delta) { t.text += e.delta; return true; }
       return false;
     case "TOOL_CALL_START":
-      if (t) { t.tools.push({ tool: e.tool, payload: e.payload || "", status: "running" }); return true; }
+      if (t) {
+        const last = t.tools[t.tools.length - 1];
+        if (last && last.status === "running" && last.tool === e.tool) {
+          last.count = (last.count || 1) + 1;
+        } else {
+          t.tools.push({ tool: e.tool, payload: e.payload || "", status: "running", count: 1 });
+        }
+        return true;
+      }
       return false;
     case "TOOL_CALL_END":
       if (t) {
@@ -1257,7 +1283,7 @@ export function AgentView() {
         if (!d?.exists || !d.turns?.length) return;
         setTurns((prev) => (prev.length ? prev : d.turns.map((t) => ({
           id: ++idRef.current, user: t.user || "", text: t.text || "",
-          tools: (t.tools || []).map((tc) => ({ ...tc, status: "done" })),
+          tools: coalesceTools((t.tools || []).map((tc) => ({ ...tc, status: "done" }))),
           route: null, model: null, status: "completed", restored: true,
         }))));
       })
@@ -1339,7 +1365,7 @@ export function AgentView() {
     patchTurn(id, (t) => ({
       ...t,
       text: d.reply || "",
-      tools: (d.tool_trace || []).map((tc) => ({ ...tc, status: "done" })),
+      tools: coalesceTools((d.tool_trace || []).map((tc) => ({ ...tc, status: "done" }))),
       route: d.route || null, model: d.model || null,
       status: "completed", awaiting: null,
     }));
@@ -1372,9 +1398,15 @@ export function AgentView() {
         patchTurn(id, (t) => ({ ...t, text: t.text + (f.delta || "") }));
         break;
       case "tool_start":
-        patchTurn(id, (t) => ({
-          ...t, tools: [...t.tools, { tool: f.tool, args: f.args, status: "running" }],
-        }));
+        patchTurn(id, (t) => {
+          const last = t.tools[t.tools.length - 1];
+          if (last && last.status === "running" && last.tool === f.tool
+              && JSON.stringify(last.args) === JSON.stringify(f.args)) {
+            const bumped = { ...last, count: (last.count || 1) + 1 };
+            return { ...t, tools: [...t.tools.slice(0, -1), bumped] };
+          }
+          return { ...t, tools: [...t.tools, { tool: f.tool, args: f.args, status: "running", count: 1 }] };
+        });
         break;
       case "tool_end":
         patchTurn(id, (t) => {
@@ -1549,7 +1581,7 @@ export function AgentView() {
                 {t.tools.map((tc, i) => (
                   <span className={`trace-chip ${tc.status || "done"}`} key={i}
                     title={tc.args ? JSON.stringify(tc.args) : undefined}>
-                    <span className="trace-dot" />{tc.tool}
+                    <span className="trace-dot" />{tc.tool}{tc.count > 1 ? ` ×${tc.count}` : ""}
                   </span>
                 ))}
               </div>
