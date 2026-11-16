@@ -35,6 +35,8 @@ SERVICE_PORTS: list[tuple[int, str, str]] = [
     (5130, "agenticos-sidecar", "AgenticOS FastAPI sidecar (AG-UI + orchestrator API, TR-10)"),
     (5111, "dreamcatcher-backend", "dreamcatcher separate API server"),
     (12434, "ollama-local", "OSA local brain — Ollama server (curated instance, tool-capable models); settings.yaml agent.ollama_base_url"),
+    (8795, "toolbox", "ToolBox MCP gateway — shared service and dashboard (http://toolbox:8795/, /mcp for agents); ~/Codehome/ToolBox, launchd dev.toolbox.service"),
+    (8796, "toolbox-gmail-auth", "ToolBox Gmail server (workspace-mcp) — Google sign-in callback, only listening during a login"),
 ]
 
 DOC_PATH = Path.home() / "Codehome" / "hub" / "docs" / "PORT_ASSIGNMENTS.md"
