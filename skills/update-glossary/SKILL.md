@@ -2,7 +2,7 @@
 name: update-glossary
 description: |
   Keep AgenticOS's GLOSSARY.md current. Use this skill whenever a change introduces a new acronym, project-specific term, or non-obvious technical concept to the docs or codebase — the glossary rule in CLAUDE.md requires the entry to land in the SAME change (same policy as CHANGELOG.md / roadmap.md). Also use it for a periodic sweep ("update the glossary", "add the new terms", "glossary pass") to harvest in-repo terms that were missed. Covers: where terms live (docs/GLOSSARY.md is authoritative, mirrored to Brain2), the eight sections, the entry style, and the CHANGELOG + Brain2 sync that must accompany every edit.
-compatibility: AgenticOS repo, docs/GLOSSARY.md (authoritative) + ~/Brain2/08 - Systems/Agentic OS/GLOSSARY.md (mirror)
+compatibility: AgenticOS repo, docs/GLOSSARY.md (authoritative) + ~/tonys-neural-vault/OSA/08 - Systems/Agentic OS/GLOSSARY.md (mirror)
 ---
 
 # Update Glossary (keep GLOSSARY.md current)
@@ -11,7 +11,7 @@ compatibility: AgenticOS repo, docs/GLOSSARY.md (authoritative) + ~/Brain2/08 - 
 
 `docs/GLOSSARY.md` is the **living, authoritative** dictionary for every
 acronym, project term, and non-obvious technical concept in AgenticOS. A copy
-is mirrored at `~/Brain2/08 - Systems/Agentic OS/GLOSSARY.md`. Per `CLAUDE.md`
+is mirrored at `~/tonys-neural-vault/OSA/08 - Systems/Agentic OS/GLOSSARY.md`. Per `CLAUDE.md`
 (Glossary rule): **any change that introduces a new term to the docs or code
 must add its glossary entry in the same change.** Missing/outdated entries are
 a bug.
@@ -61,8 +61,8 @@ backticks for file paths, config keys, and code identifiers.
 4. **CHANGELOG.** Add a one-line note to `docs/CHANGELOG.md`
    (`glossary: added VAD, energy gate, presence greeting, …`).
 5. **Sync the mirror.** Copy the updated file to
-   `~/Brain2/08 - Systems/Agentic OS/GLOSSARY.md` (docs/ is authoritative):
-   `cp docs/GLOSSARY.md "$HOME/Brain2/08 - Systems/Agentic OS/GLOSSARY.md"`.
+   `~/tonys-neural-vault/OSA/08 - Systems/Agentic OS/GLOSSARY.md` (docs/ is authoritative):
+   `cp docs/GLOSSARY.md "$HOME/tonys-neural-vault/OSA/08 - Systems/Agentic OS/GLOSSARY.md"`.
 6. If it was a full sweep, bump the **"Last full pass"** date in the header.
 
 ## Gotchas

@@ -1,6 +1,6 @@
 # Agentic OS — global settings
 settings:
-  vault_path: "/Users/tonyseneadza/Brain2"
+  vault_path: "/Users/tonyseneadza/tonys-neural-vault/OSA"
   # hub_url: "http://localhost:8085"  # Phase 9d: RETIRED — Hub decommissioned 2026-06-26
   #   All app management now handled natively by core/app_registry.py +
   #   core/process_manager.py. hub_mcp.py still exists as an MCP surface
@@ -14,7 +14,7 @@ settings:
   # Filesystem tool backend (TR-03): "mcp" = real MCP stdio client to
   # @modelcontextprotocol/server-filesystem; "direct" = Phase 1 direct
   # file ops (fallback for npx-hostile environments like launchd).
-  filesystem_backend: "mcp"
+  filesystem_backend: "direct"
 
   # AgenticOS FastAPI sidecar (Phase 2) — registered in
   # ~/Codehome/hub/docs/PORT_ASSIGNMENTS.md (TR-10).

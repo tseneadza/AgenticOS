@@ -124,7 +124,7 @@ DEFAULT_SYSTEM_MCP: dict = {
     "fs": {
         "allowed_roots": [
             "~/Codehome",
-            "~/Brain2",
+            "~/tonys-neural-vault/OSA",
         ],
         "scratch_root": "~/Codehome/AgenticOS/data/osa_scratch",
     },

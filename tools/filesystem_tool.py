@@ -12,7 +12,8 @@ delegated — the MCP server is a transport, not the safety boundary.
 `settings.yaml: filesystem_backend` selects the backend:
   - "mcp" (default): persistent MCP stdio session in a background thread
   - "direct": Phase 1 direct file ops (fallback for environments where
-    spawning node/npx is unreliable, e.g. some launchd contexts)
+    spawning node/npx is unreliable, e.g. some launchd contexts). Reads are
+    root-checked here (`_guard_read_path`), since no MCP server does it.
 
 Known residual direct op: delete_file. The MCP filesystem server exposes
 no delete tool, so deletion remains a guarded direct operation in both
@@ -29,7 +30,7 @@ from pathlib import Path
 
 import yaml
 
-from core.constitution import Constitution
+from core.constitution import Constitution, ConstitutionViolation
 
 _constitution = Constitution.load()
 _files_written = 0
@@ -53,6 +54,19 @@ def _allowed_roots() -> list[str]:
         roots = [r for r in roots if not r.startswith(candidate + "/")]
         roots.append(candidate)
     return roots
+
+
+def _guard_read_path(path: str) -> Path:
+    """Resolve `path` (symlinks and `..` included) and require it to sit inside
+    an allowed root. Writes already get this from `guard_write_path`; reads need
+    it too because the "direct" backend has no MCP server enforcing roots.
+    """
+    target = Path(path).expanduser().resolve()
+    for root in _allowed_roots():
+        base = Path(root).expanduser().resolve()
+        if target == base or base in target.parents:
+            return target
+    raise ConstitutionViolation(f"read outside allowed roots: {path}")
 
 
 class _McpFilesystemClient:
@@ -185,7 +199,7 @@ def read_text_file(path: str) -> str:
         The file's text content.
     """
     if _BACKEND != "mcp":
-        return Path(path).read_text(encoding="utf-8")
+        return _guard_read_path(path).read_text(encoding="utf-8")
     client = _mcp()
     tool = "read_text_file" if "read_text_file" in client.tools else "read_file"
     return client.call(tool, {"path": path})
@@ -201,7 +215,7 @@ def list_directory(path: str) -> list[str]:
         Sorted list of file and subdirectory names.
     """
     if _BACKEND != "mcp":
-        return sorted(p.name for p in Path(path).iterdir())
+        return sorted(p.name for p in _guard_read_path(path).iterdir())
     raw = _mcp().call("list_directory", {"path": path})
     # Server returns lines like "[FILE] name" / "[DIR] name" — strip the
     # prefix to preserve the Phase 1 return shape (sorted bare names).

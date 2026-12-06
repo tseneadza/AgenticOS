@@ -7,7 +7,7 @@
 > around (by design). Do them once; verify with the commands below.
 >
 > **Mirror.** A copy lives at
-> `~/Brain2/08 - Systems/Agentic OS/TCC_PERMISSIONS_RUNBOOK.md`. This
+> `~/tonys-neural-vault/OSA/08 - Systems/Agentic OS/TCC_PERMISSIONS_RUNBOOK.md`. This
 > `docs/` copy is authoritative.
 
 ## Who is "the process"?

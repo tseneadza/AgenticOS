@@ -1,3 +1,22 @@
+## 2026-12-06 — Vault moved to ~/tonys-neural-vault/OSA; direct-backend reads root-checked
+
+- **Vault path:** `~/Brain2` → `~/tonys-neural-vault/OSA` in `config/constitution.yaml`
+  (`system_mcp.fs.allowed_roots` + `write_allowlist`), `core/constitution.py` default,
+  `config/settings.yaml` (`vault_path`), `gui/sidecar/routes/api_vault.py`, and the
+  glossary/TCC-runbook/skill mirror paths. Allowed roots get narrower (no Brain2, Fritz or
+  Rigel vaults). security-verifier: PASS.
+- **`filesystem_backend: "direct"`** (works under launchd, where spawning npx is unreliable).
+  The review found that direct reads had no root check (the npx MCP server used to enforce
+  roots): `read_text_file` / `list_directory` could read any path, e.g. `/etc/hosts`.
+  Fixed in `tools/filesystem_tool.py` with `_guard_read_path`: resolve symlinks and `..`, then
+  require the target inside `vault_path` + `write_allowlist`, else `ConstitutionViolation`.
+- **Tests:** new `gui/sidecar/tests/test_filesystem_read_scope.py` (6: inside root, `..`
+  escapes, absolute paths, symlinks out of the vault, sibling-prefix roots). With the guard
+  disabled, 5 of the 6 fail. Full suite 1031 passed (live MySQL), vitest 678 passed.
+- Known leftovers: `gui/sidecar/scripts/chroma_backfill.py` still indexes `~/Brain2`; the OSA
+  vault lacks the `00 - Raw` / `06 - Archive` folders `brain2_agent` expects;
+  `filesystem_tool.write_file` passes `approved=True` to `guard("file_write")` (pre-existing).
+
 ## 2026-08-14 — OSA voice: speaker verification gate ("is this Tony?")
 
 Added an optional, on-device speaker-verification filter that rejects audio

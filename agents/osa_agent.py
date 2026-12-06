@@ -699,7 +699,7 @@ class OSAToolbox:
 
     # ------------------------------------------------- filesystem (15b, scoped)
     def read_file(self, path: str) -> str:
-        """Read a text file inside the allowed roots (~/Codehome, ~/Brain2). Read-only.
+        """Read a text file inside the allowed roots (~/Codehome, ~/tonys-neural-vault/OSA). Read-only.
 
         Use for 'read <file>', 'show me <file>', 'what's in <path>'. Returns
         JSON with the (capped) content — summarize aloud, don't read verbatim.
@@ -1391,7 +1391,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec("run_command", "run_command",
              ("run <command>", "any terminal request"),
              "-> run_command", False, "approval", "shell"),
-    # ── files (inside ~/Codehome and ~/Brain2) ────────────────────────────
+    # ── files (inside ~/Codehome and ~/tonys-neural-vault/OSA) ────────────────────────────
     ToolSpec("read_file", "read_file",
              ("read <file>",), "-> read_file", True, "free", "files"),
     ToolSpec("list_dir", "list_dir",

@@ -54,7 +54,7 @@ constitution:
 
   # Filesystem boundary — agents may only write inside these roots
   write_allowlist:
-    - "/Users/tonyseneadza/Brain2"
+    - "/Users/tonyseneadza/tonys-neural-vault/OSA"
     - "/Users/tonyseneadza/Codehome/AgenticOS/data"
     - "/Users/tonyseneadza/Codehome/"
 
@@ -137,7 +137,7 @@ constitution:
     fs:
       allowed_roots:
         - ~/Codehome
-        - ~/Brain2
+        - ~/tonys-neural-vault/OSA
       scratch_root: ~/Codehome/AgenticOS/data/osa_scratch
     # Phase 15c — iMessage read (chat.db). db_path is CONFIG (never a caller
     # arg), so an MCP client can't repoint the reader. Reading needs Full Disk

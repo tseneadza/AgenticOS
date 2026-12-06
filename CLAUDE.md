@@ -51,7 +51,7 @@ For any bug, error, regression, or "still broken / same behaviour" report,
 ## Glossary rule
 
 **Read `docs/GLOSSARY.md` early in any session** (mirrored at
-`~/Brain2/08 - Systems/Agentic OS/GLOSSARY.md`) — it defines the
+`~/tonys-neural-vault/OSA/08 - Systems/Agentic OS/GLOSSARY.md`) — it defines the
 acronyms and project-specific terms used across the docs and codebase
 (Sidecar, Hub, Constitution, HITL, OSA, AGUI, FR/TR, checkpointer,
 HUD, and so on). **Keep it current.** Any change that introduces a new

@@ -12,7 +12,7 @@
 > in-repo that isn't here, add it. Outdated or missing entries are a bug.
 >
 > **Mirror.** A copy of this file lives at
-> `~/Brain2/08 - Systems/Agentic OS/GLOSSARY.md`. Keep them in sync (this
+> `~/tonys-neural-vault/OSA/08 - Systems/Agentic OS/GLOSSARY.md`. Keep them in sync (this
 > file is authoritative; Brain2 mirrors it).
 >
 > **Last full pass:** 2026-07-07 (Phase 14e shipped, Phase 13f pending).
@@ -721,6 +721,6 @@ Used for `workflows.yaml`, `constitution.yaml`, `settings.yaml`.
 3. If the term crosses sections, put it in the most specific one and
    cross-reference from the others.
 4. Update `docs/CHANGELOG.md` with a one-line note (`glossary: added X`).
-5. Sync the Brain2 copy at `~/Brain2/08 - Systems/Agentic OS/GLOSSARY.md`.
+5. Sync the Brain2 copy at `~/tonys-neural-vault/OSA/08 - Systems/Agentic OS/GLOSSARY.md`.
 
 Missing terms are a bug. File one against yourself and fix it.

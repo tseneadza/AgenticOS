@@ -1,7 +1,7 @@
 """
 Phase 16a — Brain Scanner vault API (read-only slice).
 
-Serves the Brain2 Obsidian vault to the Brain Scanner view:
+Serves the OSA Obsidian vault to the Brain Scanner view:
 - GET /api/vault/tree   — folder/file tree (dirs + .md notes only)
 - GET /api/vault/note   — raw markdown of one note (+ mtime, size)
 - GET /api/vault/graph  — nodes (notes + tags) and edges (wikilinks, note→tag)
@@ -13,7 +13,7 @@ Security posture:
 - Every caller-supplied path is symlink-resolved and must stay under the
   vault root (Phase 15b resolve_path/under_any_root pattern). ``..`` and
   symlink escapes resolve outside the root and are rejected.
-- The vault root is CONFIG, not caller input: default is the ~/Brain2 entry
+- The vault root is CONFIG, not caller input: default is the OSA entry
   of ``system_mcp.fs.allowed_roots`` (constitution.yaml), overridable only
   via the test seam ``set_vault_root()``.
 """
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-DEFAULT_VAULT_ROOT = "~/Brain2"
+DEFAULT_VAULT_ROOT = "~/tonys-neural-vault/OSA"
 
 # Test seam: None → resolve the default lazily on first use. Tests inject a
 # tmp_path vault via set_vault_root() so pytest never touches the real Brain2.
@@ -45,13 +45,13 @@ def set_vault_root(path: str | Path | None) -> None:
 
 
 def _config_vault_root() -> Path:
-    """The ~/Brain2 entry of system_mcp.fs.allowed_roots, else ~/Brain2."""
+    """The OSA entry of system_mcp.fs.allowed_roots, else ~/tonys-neural-vault/OSA."""
     try:
         from core.constitution import Constitution
 
         roots = Constitution.load().system_mcp.get("fs", {}).get("allowed_roots", [])
         for root in roots:
-            if "Brain2" in str(root):
+            if "tonys-neural-vault/OSA" in str(root):
                 return resolve_path(str(root))
     except Exception:  # config unreadable → fall through to the default
         pass
