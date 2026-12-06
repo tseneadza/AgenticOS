@@ -83,3 +83,24 @@ def db_session(mysql_engine):
             session.execute(table.delete())
         session.commit()
         session.close()
+
+
+# --------------------------------------------------------------------------- #
+# ToolBox isolation (Repos feature, 2026-12-06). Code paths such as the daily
+# briefing's Repos line call core.toolbox_client; without this, any test that
+# reaches them would talk to Tony's real ToolBox on :8795 (or launchctl).
+# Default for EVERY test: ToolBox "not running", start() a no-op. Tests that
+# exercise ToolBox behaviour monkeypatch these again with their own fakes.
+# --------------------------------------------------------------------------- #
+@pytest.fixture(autouse=True)
+def _isolate_toolbox(monkeypatch):
+    from core import toolbox_client as tbc
+
+    down = {"running": False, "url": "http://127.0.0.1:8795", "reason": "not_running",
+            "detail": "ToolBox isn't running (test isolation).", "can_start": False}
+    monkeypatch.setattr(tbc, "status", lambda timeout=2: dict(down))
+    monkeypatch.setattr(tbc, "start", lambda wait_s=10: {
+        "started": False, "running": False, "detail": "test isolation"})
+    monkeypatch.setattr(tbc, "call_tool", lambda tool, arguments=None, timeout=30: tbc.ToolCallResult(
+        ok=False, error_kind="not_running", detail=down["detail"]))
+    yield

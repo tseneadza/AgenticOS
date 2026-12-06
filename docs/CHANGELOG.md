@@ -1,3 +1,43 @@
+## 2026-12-06 — Repos backend: repo-status through ToolBox (API, OSA tool, briefing line)
+
+Tony's decision: AgenticOS gets git repo/branch status **through ToolBox** (his MCP
+gateway, `http://127.0.0.1:8795/mcp`), the same path Rigel and Fritz use, never by
+importing repostatus. Backend half of the Repos feature; the nav view is built in parallel.
+
+- **`core/toolbox_client.py`** (new, sync, no FastAPI, no new deps): `base_url()` (from
+  `~/.toolbox/service.json`, fallback 127.0.0.1:8795), `status()` → `{running, url, reason,
+  detail, can_start}`, `start()` (launchctl `kickstart -k gui/<uid>/dev.toolbox.service`,
+  `bootstrap` first if not loaded; argv lists, short timeouts) and `call_tool()` (one
+  short-lived MCP session per call as client `agenticos`, run on a fresh event loop in its own
+  thread so callers inside a loop are safe). Never raises: failures map to `not_running`,
+  `app_blocked` (ToolBox's app-gate refusal → "allow agenticos in ToolBox → Settings → Apps"),
+  `tool_error` or `timeout`.
+- **`gui/sidecar/routes/api_repos.py`** (new, mounted in `app.py`): `GET /api/repos/status`
+  (full report, cached, 45 s cap), `POST /api/repos/refresh` (rescan, 90 s cap),
+  `POST /api/repos/open-report`, `GET /api/repos/toolbox`, `POST /api/repos/toolbox/start`.
+  Always 200: `{ok: true, toolbox, report}` or `{ok: false, toolbox, error: {kind, detail},
+  report: null}`. All five registered in the API Explorer (group "Repos (Sidecar)").
+- **OSA `repo_status(kind, repo)`** (`agents/osa_agent.py`): summary / one attention kind
+  (unpushed, never_pushed, conflicts, …) / one repo's branch tree / open the HTML report.
+  Read-only, guard "free", local tier (added to `LOCAL_TOOL_NAMES`); "repo", "branch",
+  "push" added to the menial routing hints so "anything I forgot to push?" routes local. On
+  ToolBox failure it answers with a plain sentence (not running → the Repos view has a Start
+  button; not allowed → allow "agenticos").
+- **Briefing** (`gui/sidecar/osa_proactive.py`): `compose_attention_briefing()` now appends
+  one optional line, e.g. "Repos: 2 branches with unpushed work, 7 never pushed and 3 that
+  would conflict when merged.", from `git_repos_summary` counts (cached data, 20 s cap,
+  fetched in parallel with the compose). Only unpushed / never-pushed / conflicts trigger it;
+  any ToolBox failure drops it silently (logged at info). The old body is now
+  `_compose_attention_core()`; `compose_briefing()` is unchanged.
+- **Tests:** new `gui/sidecar/tests/test_repos_toolbox.py` (62) — client status/start/
+  call_tool mapping (app-gate texts, exception groups, timeouts, running-loop safety), route
+  shapes for ok / not_running / app_blocked / timeout / tool_error, OSA dispatch + failure
+  sentences + registry/routing, briefing line present/absent/non-blocking. `conftest.py` gains
+  an autouse fixture that makes ToolBox look "not running" in every test, so no test can reach
+  the real gateway or launchctl. Authored inline (test-author subagent not spawnable from this
+  surface).
+- Glossary: **ToolBox** (incl. app gate) and **repo-status**.
+
 ## 2026-12-06 — Vault moved to ~/tonys-neural-vault/OSA; direct-backend reads root-checked
 
 - **Vault path:** `~/Brain2` → `~/tonys-neural-vault/OSA` in `config/constitution.yaml`

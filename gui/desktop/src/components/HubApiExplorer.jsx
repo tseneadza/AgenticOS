@@ -147,6 +147,13 @@ const ENDPOINTS_HARDCODED = [
   { group:"Vault (Sidecar)", server:"sidecar", method:"GET", path:"/api/vault/note",  desc:"Raw markdown of one note + mtime/size (mtime feeds the 16d save 409 check)", params:[{name:"path",_in:"query",type:"string",required:true,hint:"01 - Projects/Agentic OS.md"}] },
   { group:"Vault (Sidecar)", server:"sidecar", method:"GET", path:"/api/vault/graph", desc:"Vault graph: note+tag nodes, wikilink+tag edges (cached; ?refresh=1 rebuilds)", params:[{name:"refresh",_in:"query",type:"number",required:false,hint:"1 = force rebuild"}] },
 
+  // ─── Repos (Sidecar) — repo-status through ToolBox (MCP gateway) ────
+  { group:"Repos (Sidecar)", server:"sidecar", method:"GET",  path:"/api/repos/status",        desc:"Full git repo/branch report via ToolBox → repo-status (cached ≤10 min); {ok,toolbox,report} or {ok:false,error:{kind,detail}}", params:[] },
+  { group:"Repos (Sidecar)", server:"sidecar", method:"POST", path:"/api/repos/refresh",       desc:"Same as /status but rescans first (10-20 s)", params:[] },
+  { group:"Repos (Sidecar)", server:"sidecar", method:"POST", path:"/api/repos/open-report",   desc:"Open repo-status's HTML report in the browser; {ok,detail}", params:[] },
+  { group:"Repos (Sidecar)", server:"sidecar", method:"GET",  path:"/api/repos/toolbox",       desc:"ToolBox gateway status {running,url,reason,detail,can_start}", params:[] },
+  { group:"Repos (Sidecar)", server:"sidecar", method:"POST", path:"/api/repos/toolbox/start", desc:"Start ToolBox (launchctl kickstart dev.toolbox.service); {started,running,detail}", params:[] },
+
   // ─── Keno (Georgia Lottery) (Flask @ :5000) ──────────────────────────
   { group:"Keno (Flask)", method:"GET",  path:"/api/status",        desc:"API health check", params:[] },
   { group:"Keno (Flask)", method:"GET",  path:"/api/draws/latest",  desc:"Get latest draws from database", params:[{name:"count",_in:"query",type:"number",required:false,hint:"5 (max 100)"}] },

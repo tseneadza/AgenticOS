@@ -21,6 +21,7 @@ import WebNewsView from "./components/WebNewsView";
 import ScriptsExplorer from "./components/ScriptsExplorer";
 import ProjectsView from "./components/ProjectsView";  // Phase 13d
 import BrainScannerView from "./components/BrainScannerView";  // Phase 16 — Brain2 vault viewer
+import ReposView from "./components/ReposView";  // Repos view (repo-status via ToolBox)
 import OSARail from "./components/OSARail";  // OSA right rail (14e follow-on) — orb + proactive feed
 
 // Phase 9 Views
@@ -1688,6 +1689,7 @@ const VIEWS = [
   { id: "hub-api", label: "Hub API", component: HubApiExplorer },
   { id: "settings", label: "Settings", component: SettingsView },
   { id: "agent", label: "Agent", component: AgentView, badge: "approvals" },
+  { id: "repos", label: "Repos", component: ReposView },  // Repos view (repo-status via ToolBox) — appended last (⌘9) so existing bindings stay stable
 ];
 
 const VIEW_KEY = "agentic-os.activeView";

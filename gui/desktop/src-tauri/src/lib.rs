@@ -156,6 +156,7 @@ fn build_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
     let v_brain     = MenuItem::with_id(app, "view-brain-scanner", "Brain Scanner",  true, Some("cmd+6"))?; // Phase 16 (was Obsidian Viewer)
     let v_agent     = MenuItem::with_id(app, "view-agent",      "Agent",             true, Some("cmd+7"))?;
     let v_projects  = MenuItem::with_id(app, "view-projects",   "Projects",          true, Some("cmd+8"))?; // Phase 13d — cmd+8 so cmd+1–7 stay stable
+    let v_repos     = MenuItem::with_id(app, "view-repos",      "Repos",             true, Some("cmd+9"))?; // Repos view (repo-status via ToolBox) — cmd+9 so cmd+1–8 stay stable
     let sep_view    = PredefinedMenuItem::separator(app)?;
     let v_reload    = MenuItem::with_id(app, "view-reload",     "Reload",            true, Some("cmd+r"))?;
 
@@ -188,7 +189,7 @@ fn build_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
 
     let view_menu = Submenu::with_items(
         app, "View", true,
-        &[&v_sysops, &v_workflows, &v_webnews, &v_scripts, &v_zsh, &v_brain, &v_projects, &v_agent,
+        &[&v_sysops, &v_workflows, &v_webnews, &v_scripts, &v_zsh, &v_brain, &v_projects, &v_agent, &v_repos,
           &sep_theme, &theme_menu, &sep_view, &v_reload],
     )?;
 

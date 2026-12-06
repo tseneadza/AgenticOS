@@ -490,7 +490,77 @@ def _dev_state(max_chars: int = 2400) -> dict:
     return {"latest_session": title, **wanted}
 
 
+# --------------------------------------------------------------------------- #
+# Repos line (2026-12-06) — one optional sentence from repo-status via
+# ToolBox, appended to the brief only when there's unpushed / never-pushed /
+# would-conflict work. Fetched in parallel with the LLM compose, short
+# timeout, cached data only (refresh=False); ANY ToolBox failure just drops
+# the line (logged at info) — it can never block or break the briefing.
+# --------------------------------------------------------------------------- #
+REPOS_LINE_TIMEOUT_S = 20
+
+
+def repos_line(timeout: float = REPOS_LINE_TIMEOUT_S) -> str | None:
+    """'Repos: 2 branches with unpushed work and 3 that would conflict ...' or None."""
+    try:
+        from core import toolbox_client
+
+        res = toolbox_client.call_tool(
+            "repo-status.git_repos_summary", {"refresh": False}, timeout=timeout
+        )
+    except Exception:  # noqa: BLE001 - the line is an enhancer, never a blocker
+        logger.info("briefing repos line skipped", exc_info=True)
+        return None
+    if not res.ok or not isinstance(res.structured, dict):
+        logger.info("briefing repos line skipped: %s %s", res.error_kind, res.detail)
+        return None
+    counts = res.structured.get("counts") or {}
+
+    def _n(key: str) -> int:
+        try:
+            return int(counts.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    unpushed, never, conflicts = _n("unpushed"), _n("never_pushed"), _n("conflicts")
+    parts: list[str] = []
+    if unpushed:
+        parts.append(f"{unpushed} branch{'es' if unpushed != 1 else ''} with unpushed work")
+    if never:
+        parts.append(f"{never} {'never' if parts else 'branch' + ('es' if never != 1 else '') + ' never'} pushed")
+    if conflicts:
+        parts.append(f"{conflicts} that would conflict when merged" if parts
+                     else f"{conflicts} branch{'es' if conflicts != 1 else ''} that would conflict when merged")
+    if not parts:
+        return None
+    joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+    return f"Repos: {joined}."
+
+
 def compose_attention_briefing() -> str:
+    """Attention brief plus, when something is urgent, one Repos line.
+
+    The repos fetch runs on a worker thread alongside the compose; if it
+    hasn't answered by the time the brief is ready (cap
+    ``REPOS_LINE_TIMEOUT_S`` + a little), the brief goes out without it.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    started = time.monotonic()
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="briefing-repos")
+    future = pool.submit(repos_line)
+    pool.shutdown(wait=False)
+    text = _compose_attention_core()
+    try:
+        remaining = max(0.5, REPOS_LINE_TIMEOUT_S + 3 - (time.monotonic() - started))
+        line = future.result(timeout=remaining)
+    except Exception:  # noqa: BLE001 - timeout or failure: no line
+        logger.info("briefing repos line not ready; skipped")
+        line = None
+    return f"{text} {line}" if line else text
+
+
+def _compose_attention_core() -> str:
     """Profile-ranked attention brief; falls back to compose_briefing().
 
     LLM-composed (active model via core.llm) from the attention profile +

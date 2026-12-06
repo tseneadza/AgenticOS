@@ -129,6 +129,23 @@ working diff. Tony runs it to conserve tokens and avoid over-engineering
 project from `01 - Projects/` to `08 - Systems/` in Brain2 and creates the
 Operations note. Part of Tony's Codehome → Brain2 flow.
 
+**repo-status** — Tony's git repo/branch status tool (`~/Codehome/repo-status`):
+scans his repos for unpushed / never-pushed branches, would-conflict merges,
+dirty trees, stale and no-remote repos, and writes a JSON + HTML report. Served
+as an MCP server behind ToolBox (`repo-status.git_repos_full_report`,
+`git_repos_summary`, `git_branches_attention`, `git_repo_branches`,
+`open_git_repos_report`). AgenticOS's Repos view, OSA's `repo_status` tool and
+the briefing's Repos line all read it through ToolBox, never by import.
+
+**ToolBox** — Tony's shared MCP gateway (`~/Codehome/ToolBox`), a LaunchAgent
+(`dev.toolbox.service`) serving streamable HTTP at `http://127.0.0.1:8795/mcp`
+(address in `~/.toolbox/service.json`; JSON status at `GET /status`). Agents
+see three tools — `need`, `call`, `request` — and ToolBox starts the servers
+behind it on demand. AgenticOS connects as MCP client `agenticos` via
+`core/toolbox_client.py`. **App gate:** when ToolBox's Settings → Apps is set
+to make new apps ask first, an unknown client's calls are refused until Tony
+allows it; AgenticOS reports that as error kind `app_blocked`.
+
 ---
 
 ## 2. Phases, planning, and process

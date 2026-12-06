@@ -263,7 +263,7 @@ _MENIAL_HINTS = (
     "status", "health", "memory", "ram", "cpu", "disk", "how's", "hows",
     "how is", "is ", "are ", "which ", "list ", "show ", "check ", "remember",
     "note", "obsidian", "vault", "email", "e-mail", "mail", "text ", "imessage",
-    "message", "send ", "app", "project", "time",
+    "message", "send ", "app", "project", "time", "repo", "branch", "push",
 )
 # Web/heavy/sharp turns → the CLOUD brain: web lookups, deep reasoning, and the
 # destructive/arbitrary tools that are deliberately NOT in the local subset
@@ -1041,6 +1041,46 @@ class OSAToolbox:
 
         return self._run("list_projects", "", _do)
 
+    def repo_status(self, kind: str = "summary", repo: str = "") -> str:
+        """Git repo/branch status across ~/Codehome, via ToolBox. Read-only.
+
+        Use for 'anything I forgot to push', 'status of my repos', 'which
+        branches aren't pushed', 'any merge conflicts'. ``repo`` set -> that
+        repo's branch tree. ``kind``: "summary" (default, overall picture),
+        "unpushed", "never_pushed", "conflicts", "dirty", "stale", "behind",
+        "merged", "no_remote", "fetch_failed", "all" (every branch needing
+        attention), or "open" (open the HTML report in the browser).
+        """
+        from core import toolbox_client
+
+        kind = (kind or "summary").strip().lower()
+        repo = (repo or "").strip()
+        if repo:
+            tool, args = "repo-status.git_repo_branches", {"repo": repo, "refresh": False}
+        elif kind == "summary":
+            tool, args = "repo-status.git_repos_summary", {"refresh": False}
+        elif kind == "open":
+            tool, args = "repo-status.open_git_repos_report", {"refresh": False}
+        else:
+            tool, args = "repo-status.git_branches_attention", {"kind": kind, "refresh": False}
+
+        def _do() -> str:
+            res = toolbox_client.call_tool(tool, args, timeout=45)
+            if res.ok:
+                text = res.text or "Done."
+                return text if len(text) <= 4000 else text[:4000] + " ... (truncated)"
+            if res.error_kind == "not_running":
+                return ("ToolBox isn't running, so I can't check your repos right now. "
+                        "The Repos view has a Start button for it.")
+            if res.error_kind == "app_blocked":
+                return ("ToolBox hasn't allowed AgenticOS yet. Allow \"agenticos\" in "
+                        "ToolBox Settings, Apps, then ask me again.")
+            if res.error_kind == "timeout":
+                return "ToolBox took too long to answer about your repos. Try again in a moment."
+            return f"The repo status check failed: {(res.detail or 'unknown error')[:300]}"
+
+        return self._run("repo_status", f"{kind}:{repo}", _do)
+
     # ------------------------------------------------------- brain switching
     def switch_model(self, target: str) -> str:
         """Switch OSA's brain — pin every turn to one model, or back to auto.
@@ -1358,6 +1398,11 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec("list_projects", "list_projects",
              ("what projects do I have", "list my projects"),
              "-> list_projects", True, "free", "system"),
+    ToolSpec("repo_status", "repo_status",
+             ("anything I forgot to push", "status of my repos",
+              "which branches aren't pushed"),
+             "-> repo_status (kind='unpushed'/'conflicts'/... for one kind of "
+             "problem, repo='<name>' for one repo)", True, "free", "system"),
     ToolSpec("start_app", "start_app",
              ("launch X", "start X"),
              "-> start_app", True, "free", "system"),
@@ -1478,7 +1523,7 @@ def render_tool_map(specs: tuple[ToolSpec, ...] | list[ToolSpec],
 # (run_command, move_file, delete_file, search_*) — those stay cloud-only.
 LOCAL_TOOL_NAMES = frozenset({
     "get_time", "system_health", "app_status", "apps_health", "list_projects",
-    "start_app", "stop_app", "remember", "switch_model", "introspect",
+    "repo_status", "start_app", "stop_app", "remember", "switch_model", "introspect",
     "list_dir", "read_file", "write_file", "append_file",
     "read_messages", "send_message", "resolve_contact",
     "list_recent_mail", "read_email", "send_mail",
@@ -1510,6 +1555,7 @@ def build_tools(toolbox: OSAToolbox, only: frozenset[str] | None = None) -> list
         (toolbox.app_status, "app_status"),
         (toolbox.apps_health, "apps_health"),
         (toolbox.list_projects, "list_projects"),
+        (toolbox.repo_status, "repo_status"),
         (toolbox.start_app, "start_app"),
         (toolbox.stop_app, "stop_app"),
         (toolbox.remember, "remember"),

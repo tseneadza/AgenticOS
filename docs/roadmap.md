@@ -342,3 +342,13 @@ skeleton states, Scripts "Wrap as agent tool", Hub API "Try-it"). Parked by
 Tony — "functionality absolutely rules" — see IDEA_LEDGER 2026-07-24 batch.
 Foundation already shipped: token adoption pass (b53249d) + 8-variant theme
 menu (d473a37).
+
+## Repos view — git repo/branch status through ToolBox 🟧 IN PROGRESS (backend 2026-12-06)
+
+Tony's `repo-status` report inside AgenticOS, fetched through the ToolBox MCP
+gateway (one path shared by all his agentic apps — no repostatus import).
+Backend shipped: `core/toolbox_client.py`, `/api/repos/*` (status, refresh,
+open-report, toolbox status/start — always 200, ToolBox failures come back as
+`not_running` / `app_blocked` / `tool_error` / `timeout`), OSA `repo_status`
+tool (local tier), and one optional Repos line in the daily briefing.
+Remaining: the Repos nav view (frontend, in progress in parallel).

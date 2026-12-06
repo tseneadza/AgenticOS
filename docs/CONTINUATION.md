@@ -1,3 +1,41 @@
+# ⏹ SESSION 2026-12-06 — main merged (17b/17c + vault move) · Repos view + ToolBox client SHIPPED ✅
+
+Chat session. Tony asked for a report on every git repo's branches (pushed?
+branched from where?), shareable with Fritz, Rigel and OSA.
+
+## Shipped ✅
+- **main = full-featured.** `phase-17bc-self-model` (7 commits: Phase 17b/17c Self-Model,
+  launch PATH fixes, ToolBox ports) fast-forwarded into main, plus `2a237b1`: vault
+  `~/Brain2` → `~/tonys-neural-vault/OSA` (security-verifier PASS) and `filesystem_backend:
+  direct` with a new read root check (`_guard_read_path`; direct reads could hit /etc/hosts).
+- **repo-status** (new, `~/Codehome/repo-status`, private `tseneadza/repo-status`): stdlib
+  scanner + HTML report + `repo-status` CLI (alias in `~/.config/shell/zsh/70-repo-status.zsh`).
+  Shared cache `reports/latest.json`.
+- **MCP server** `mcp-servers/servers/repo-status` (5 tools: git_repos_summary,
+  git_branches_attention, git_repo_branches, git_repos_full_report, open_git_repos_report),
+  registered in ToolBox → Fritz/Rigel/Claude Code get it via :8795.
+- **AgenticOS Repos feature** (`feature/repos-view` → main): `core/toolbox_client.py` (client
+  "agenticos": status / start via `launchctl kickstart dev.toolbox.service` / call_tool, app-gate
+  detection), `/api/repos/{status,refresh,open-report,toolbox,toolbox/start}` (in API Explorer),
+  OSA `repo_status` tool (local, free), briefing Repos line (only when unpushed/never-pushed/
+  conflicts; never blocks), `ReposView.jsx` appended to VIEWS (⌘9 in lib.rs View menu).
+  pytest 1093 passed (live MySQL); vitest 704 passed (quiet machine — HubApiExplorer
+  integration tests are timing-flaky under heavy load); `npm run build` clean.
+  Tests authored inline (test-author not spawnable from chat surface).
+
+## ▶ NEXT / human items
+- **Restart the sidecar + rebuild the app** to see Repos live (sidecar runs old code):
+  `agentic-gui install` (or the usual restart), then
+  `cd gui/desktop && npm run tauri -- build --debug --bundles app`. Visual pass across the 8 themes pending.
+- **mcp-servers contacts (feature/contacts-and-unread) NOT merged** — security review FAILED:
+  recipient re-check skipped for contacts.call with no mode (pin key '' vs 'facetime');
+  "WILL NOT SEND" prompt can still send when nothing was pinned; prompt spoofable via
+  newlines (mcp_core.py). Fixtures contain real-looking personal numbers. Awaiting Tony's go to fix.
+- Leftovers: `chroma_backfill.py` still indexes ~/Brain2; OSA vault lacks `00 - Raw` /
+  `06 - Archive` for brain2_agent; `filesystem_tool.write_file` passes approved=True (pre-existing).
+
+---
+
 # ✅ SESSION 2026-10-03 — ~/.config Documentation & Optimization: Phase 1 COMPLETE
 
 Comprehensive documentation of system configuration, dependency mapping, and unknown directory audit. Tony requested "properly documented and optimized" ~/.config. Phase 1 (Documentation & Audit) shipped complete.
