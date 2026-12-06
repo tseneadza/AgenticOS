@@ -60,13 +60,22 @@ to the glossary in the *same change* — same rule as `CHANGELOG.md` /
 `roadmap.md`. Both copies (docs + Brain2) must stay in sync; the
 `docs/` copy is authoritative.
 
-## Testing subagent rule (locked with Tony, 2026-07-11)
+## Build protocol (osa-build, adopted 2026-12-06)
+
+All phase and feature work follows the global `osa-build` skill and the
+agent team in `~/.claude/agents/` (see `~/.claude/CLAUDE.md`): BA interview
+→ spec sign-off → Creative Content mockup gate for UI → Full-Stack Dev ⇄ QA
+→ Reviewer (/age) + `security-verifier` → /cure + Docs → commit + push →
+CONTINUATION checkpoint. Roster is proposed at kickoff and Tony confirms.
+
+## Testing subagent rule (locked with Tony, 2026-07-11; updated 2026-12-06)
 
 Repo-versioned subagent definitions live in `.claude/agents/`. The
 standing pattern:
 
-1. **Test authorship is delegated** to the `test-author` subagent for any
-   phase/feature build that needs a test file. The subagent writes tests
+1. **Test authorship is delegated** to the global `qa` subagent
+   (`~/.claude/agents/qa.md`) for any phase/feature build that needs a test
+   file. `test-author` is RETIRED (kept for history). QA writes tests
    only — never production code — and reports suspicions instead of
    coding around them.
 2. **The subagent's green run is NOT verification.** The supervising

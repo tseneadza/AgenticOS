@@ -1,8 +1,11 @@
 ---
 name: test-author
 description: >
+  RETIRED 2026-12-06 — superseded by the global `qa` agent
+  (~/.claude/agents/qa.md) under the osa-build protocol. Do NOT use this
+  agent; delegate test work to `qa` instead. Original description follows.
   Writes and iterates the pytest/vitest test files for a feature or phase
-  build in AgenticOS. Use PROACTIVELY whenever a phase or feature build
+  build in AgenticOS. Was used whenever a phase or feature build
   needs its test file authored (e.g. "15c needs tests", "write the tests
   for the new route"). The supervising session reviews the test diff and
   independently re-runs the full suite — this agent's green run is NOT the
