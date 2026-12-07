@@ -146,6 +146,20 @@ behind it on demand. AgenticOS connects as MCP client `agenticos` via
 to make new apps ask first, an unknown client's calls are refused until Tony
 allows it; AgenticOS reports that as error kind `app_blocked`.
 
+**ToolBox approval** — a yes/no question a backend MCP server (e.g. `osa-system`
+`contacts.add`) asks Tony during a `call`. ToolBox no longer forwards it as MCP
+elicitation (it can't work under MCP 2026-07-28); it brokers the approval and
+pushes it to the calling app over an authenticated SSE stream (ToolBox
+`docs/APPROVALS.md`). AgenticOS authenticates as app `agenticos` with a bearer
+token (`toolbox token agenticos`; stored in `AGENTICOS_TOOLBOX_TOKEN` or the 0600
+file `~/.agentic-os/toolbox_token`), runs an `ApprovalListener` in the sidecar
+(`gui/sidecar/toolbox_approvals.py`) and shows each as a card in the OSA rail,
+the HUD and the Agent chat; it can also be answered by typed or spoken yes/no.
+Separate from the **HITL** queue (`/api/approvals`), which parks workflow runs.
+The sidecar answers with the stored `text_hash` (a SHA-256 of the exact question);
+the GUI never sees or sends it. "Allow 5 / 10 min" = a ToolBox *grant*: the same
+app asking the identical thing is auto-approved for that long.
+
 ---
 
 ## 2. Phases, planning, and process

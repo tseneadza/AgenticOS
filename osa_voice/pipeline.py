@@ -1019,7 +1019,7 @@ class VoiceService:
             port = 5130
         resp = requests.post(
             f"http://127.0.0.1:{port}/api/osa/chat",
-            json={"message": text, "thread_id": thread_id},
+            json={"message": text, "thread_id": thread_id, "source": "voice"},
             timeout=float(self._config.get("chat_timeout_s", 180.0)),
         )
         resp.raise_for_status()

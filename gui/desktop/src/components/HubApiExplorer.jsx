@@ -154,6 +154,12 @@ const ENDPOINTS_HARDCODED = [
   { group:"Repos (Sidecar)", server:"sidecar", method:"GET",  path:"/api/repos/toolbox",       desc:"ToolBox gateway status {running,url,reason,detail,can_start}", params:[] },
   { group:"Repos (Sidecar)", server:"sidecar", method:"POST", path:"/api/repos/toolbox/start", desc:"Start ToolBox (launchctl kickstart dev.toolbox.service); {started,running,detail}", params:[] },
 
+  // ─── ToolBox approvals (Sidecar) — ToolBox-brokered approval channel ──
+  { group:"ToolBox Approvals (Sidecar)", server:"sidecar", method:"GET",  path:"/api/toolbox/approvals", desc:"Open ToolBox approvals (exact message, deadline, grantable; never the text_hash) + channel status {configured, token_source, connected, error, hint}", params:[] },
+  { group:"ToolBox Approvals (Sidecar)", server:"sidecar", method:"POST", path:"/api/toolbox/approvals/{id}", desc:"Approve or deny; the sidecar answers ToolBox with its stored text_hash. Always 200 {ok,outcome,text}; outcome approved|denied|too_late|conflict|mismatch|forbidden|error|unknown. 400 on a bad body", params:[{name:"id",_in:"path",type:"string",required:true,hint:"approval id from the list"},{name:"body",_in:"body",type:"json",required:true,hint:'{"decision":"approve","grant_minutes":5}'}] },
+  { group:"ToolBox Approvals (Sidecar)", server:"sidecar", method:"POST", path:"/api/toolbox/approvals/{id}/presented", desc:"The card is on screen: tell ToolBox once (extends the deadline, capped); {ok}", params:[{name:"id",_in:"path",type:"string",required:true,hint:"approval id"}] },
+  { group:"ToolBox Approvals (Sidecar)", server:"sidecar", method:"POST", path:"/api/toolbox/approvals/reconnect", desc:"Re-read the app token (env or ~/.agentic-os/toolbox_token) and restart the listener; {status}", params:[] },
+
   // ─── Keno (Georgia Lottery) (Flask @ :5000) ──────────────────────────
   { group:"Keno (Flask)", method:"GET",  path:"/api/status",        desc:"API health check", params:[] },
   { group:"Keno (Flask)", method:"GET",  path:"/api/draws/latest",  desc:"Get latest draws from database", params:[{name:"count",_in:"query",type:"number",required:false,hint:"5 (max 100)"}] },

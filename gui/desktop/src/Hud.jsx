@@ -16,6 +16,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emit, listen } from "@tauri-apps/api/event";
 import DiagnosticsPanel from "./components/DiagnosticsPanel";
+import { ToolboxApprovalList } from "./components/ToolboxApprovalCard";
+import { useToolboxApprovals } from "./hooks/useToolboxApprovals";
 import pkg from "../package.json"; // single source of truth for the version (scripts/sync_version.py)
 import "./App.css";
 
@@ -180,6 +182,7 @@ export default function Hud() {
   });
   const sys = usePoll("/api/panels/system", 2000);
   const apr = usePoll("/api/approvals", 1500);
+  const toolbox = useToolboxApprovals({ pollMs: 1500 });  // ToolBox-brokered approvals
 
   // Apply the theme the main window persisted on mount, then stay in sync with
   // live changes broadcast from the app (FR-60) so the HUD always shows the
@@ -234,8 +237,8 @@ export default function Hud() {
               onClick={() => goTo(v.id)}
             >
               {v.label}
-              {v.badge && approvals.length > 0 && (
-                <span className="nav-badge">{approvals.length}</span>
+              {v.badge && approvals.length + toolbox.approvals.length > 0 && (
+                <span className="nav-badge">{approvals.length + toolbox.approvals.length}</span>
               )}
             </button>
           ))}
@@ -253,6 +256,17 @@ export default function Hud() {
                   <button className="btn deny" onClick={() => decide(topId, "deny")}>✕ Deny</button>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ToolBox approval — exact text + Approve/Deny; closes when answered anywhere */}
+        {(toolbox.approvals.length > 0 || toolbox.notice) && (
+          <div className="side-section">
+            <h3>ToolBox approval</h3>
+            <div style={{ padding: "0 16px" }}>
+              <ToolboxApprovalList compact items={toolbox.approvals} notice={toolbox.notice}
+                onAnswer={toolbox.answer} onPresented={toolbox.presented} />
             </div>
           </div>
         )}

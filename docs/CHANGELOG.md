@@ -1,3 +1,42 @@
+## 2026-12-06 — ToolBox approvals: OSA answers the approvals ToolBox brokers
+
+ToolBox no longer forwards a backend server's approval as MCP elicitation (never worked
+under MCP 2026-07-28). It brokers each one and pushes it to the calling app over an
+authenticated SSE channel; this change makes OSA that app (contract: ToolBox
+`docs/APPROVALS.md`). When OSA calls a gated tool through ToolBox (e.g. `osa-system`
+`contacts.add`), the question now reaches Tony.
+
+- **Token.** `core/toolbox_client.py` sends `Authorization: Bearer <token>` on every MCP
+  session. Source: env `AGENTICOS_TOOLBOX_TOKEN`, else the 0600 file
+  `~/.agentic-os/toolbox_token` (a looser mode is reported as a warning); never in git.
+  `token_info()` / `toolbox_token()`; the status API says when none is set.
+- **Sidecar.** `gui/sidecar/toolbox_approvals.py`: one `ApprovalListener` started in the
+  app startup (off, with a hint, when no token), a small in-memory store, AG-UI events
+  `TOOLBOX_APPROVAL` / `TOOLBOX_APPROVAL_RESOLVED`. **New store, not the HITL queue**: that
+  queue parks workflow runs on a `threading.Event` (run_id/step, 1 h); a ToolBox approval
+  has no run, a 45-90 s deadline, a `text_hash` and grants, and ToolBox resolves it.
+  The store answers with the stored `text_hash`; the GUI never sees or sends one.
+- **Routes** (all in the API Explorer, group "ToolBox Approvals (Sidecar)"):
+  `GET /api/toolbox/approvals` (+ channel status), `POST /api/toolbox/approvals/{id}`
+  (`{decision, grant_minutes?}` → always 200 `{ok, outcome, text}`; too_late / conflict
+  are outcomes), `POST .../{id}/presented`, `POST .../reconnect` (re-read the token).
+- **GUI.** `ToolboxApprovalCard`: "server · tool", the exact text in mono (as text, never
+  HTML), Approve / Deny, countdown, "allow 5 / 10 min". Shown in the OSA rail, the HUD and
+  inline in the Agent chat; the nav badge and topbar count include it. It tells the
+  sidecar `presented` once on mount; another window's answer closes it on the next poll.
+- **Chat and voice.** A typed or spoken reply is checked in `/api/osa/chat` (and the chat
+  WebSocket) before any LLM turn, via `toolbox_approvals.parse_yes_no`: a clear yes/no
+  answers; a short unclear reply asks again; longer chat is a normal turn. Never approves
+  on ambiguity, only answers an approval that was presented, never guesses between two,
+  and yields to OSA's own live destructive-action confirm. Voice speaks
+  `summarize_for_voice` (recipient always included), then marks it presented; the voice
+  pipeline now posts `source: "voice"` so the answer is labelled `voice`.
+- Client library `toolbox-approvals` (stdlib only) installed with
+  `pip install -e ~/Codehome/ToolBox/clients/python` (noted in `requirements.txt`; the
+  sidecar still boots without it).
+- Tests: 47 pytest (`test_toolbox_approvals.py`), 17 vitest (`ToolboxApproval.test.jsx`),
+  authored inline (test-author not spawnable from this surface).
+
 ## 2026-12-06 — Repos backend: repo-status through ToolBox (API, OSA tool, briefing line)
 
 Tony's decision: AgenticOS gets git repo/branch status **through ToolBox** (his MCP

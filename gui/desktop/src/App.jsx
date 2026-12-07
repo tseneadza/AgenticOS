@@ -22,6 +22,8 @@ import ScriptsExplorer from "./components/ScriptsExplorer";
 import ProjectsView from "./components/ProjectsView";  // Phase 13d
 import BrainScannerView from "./components/BrainScannerView";  // Phase 16 — Brain2 vault viewer
 import ReposView from "./components/ReposView";  // Repos view (repo-status via ToolBox)
+import { useToolboxApprovals } from "./hooks/useToolboxApprovals";
+import { ToolboxApprovalList } from "./components/ToolboxApprovalCard";
 import OSARail from "./components/OSARail";  // OSA right rail (14e follow-on) — orb + proactive feed
 
 // Phase 9 Views
@@ -1151,6 +1153,7 @@ export const OSAContext = createContext({
   state: "idle",
   lastLine: "",
   events: [],          // 14e follow-on: recent proactive messages (shared poll)
+  toolbox: null,       // ToolBox approvals hook result (shared poll) — inline chat cards
   setOsaState: () => {},
   speak: () => {},
 });
@@ -1562,6 +1565,12 @@ export function AgentView() {
   return (
     <div className="agent-view">
       <div className="agent-scroll" ref={scrollRef}>
+        {/* ToolBox approval inline in the chat: exact text + Approve/Deny; a typed
+            or spoken yes/no below also answers it (sidecar parse_yes_no). */}
+        {osaPresence.toolbox && (
+          <ToolboxApprovalList items={osaPresence.toolbox.approvals} notice={osaPresence.toolbox.notice}
+            onAnswer={osaPresence.toolbox.answer} onPresented={osaPresence.toolbox.presented} />
+        )}
         {turns.length === 0 && (
           <Empty msg="Ask OSA to run the machine — e.g. “how’s my memory?”" />
         )}
@@ -1879,9 +1888,13 @@ export default function App() {
           ? "thinking"
           : "idle");
 
+  // ToolBox approval channel: one shared poll for the rail, the Agent chat and
+  // the nav badge; bus events (TOOLBOX_APPROVAL*) force an immediate re-fetch.
+  const [toolboxKey, setToolboxKey] = useState(0);
+  const toolbox = useToolboxApprovals({ refreshKey: toolboxKey });
   const osaCtx = useMemo(
-    () => ({ state: osaState, lastLine: osaLastLine, events: osaEvents, setOsaState, speak }),
-    [osaState, osaLastLine, osaEvents, setOsaState, speak]
+    () => ({ state: osaState, lastLine: osaLastLine, events: osaEvents, toolbox, setOsaState, speak }),
+    [osaState, osaLastLine, osaEvents, toolbox, setOsaState, speak]
   );
 
   // Phase 12: hidden self-diagnostics overlay. Revealed by the corner gesture
@@ -1922,6 +1935,8 @@ export default function App() {
       }
       if (evt.type === "APPROVAL_REQUIRED" || evt.type === "APPROVAL_RESOLVED")
         setApprovalKey((k) => k + 1);           // immediate re-fetch
+      if (evt.type === "TOOLBOX_APPROVAL" || evt.type === "TOOLBOX_APPROVAL_RESOLVED")
+        setToolboxKey((k) => k + 1);
       if (evt.type === "RUN_STARTED" && evt.run_id) {
         osaRunsRef.current.add(evt.run_id);          // 14f: run underway
         setOsaActiveRuns(osaRunsRef.current.size);
@@ -2014,8 +2029,8 @@ export default function App() {
               onClick={() => setView(v.id)}
             >
               {v.label}
-              {v.badge === "approvals" && approvals.length > 0 && (
-                <span className="nav-badge">{approvals.length}</span>
+              {v.badge === "approvals" && approvals.length + toolbox.approvals.length > 0 && (
+                <span className="nav-badge">{approvals.length + toolbox.approvals.length}</span>
               )}
             </button>
           ))}
@@ -2039,7 +2054,7 @@ export default function App() {
       <main className="main">
         <div className="topbar">
           <span className="title">{active.label}</span>
-          <span className="metric">approvals pending <b>{approvals.length}</b></span>
+          <span className="metric">approvals pending <b>{approvals.length + toolbox.approvals.length}</b></span>
         </div>
         {active.placeholder
           ? <ComingSoon dashboard={active} />
@@ -2062,6 +2077,7 @@ export default function App() {
         events={osaEvents}
         onOpen={() => setView("agent")}
         onBrief={requestBriefing}
+        toolbox={view === "agent" ? null : toolbox}  /* on Agent the card is inline in the chat */
       />
 
       {/* Phase 12: hidden self-diagnostics — corner gesture reveal + overlay */}

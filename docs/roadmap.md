@@ -343,6 +343,12 @@ Tony — "functionality absolutely rules" — see IDEA_LEDGER 2026-07-24 batch.
 Foundation already shipped: token adoption pass (b53249d) + 8-variant theme
 menu (d473a37).
 
+## ToolBox approvals — OSA answers ToolBox-brokered approvals ✅ SHIPPED (2026-12-06)
+
+Sidecar listener + store, `/api/toolbox/approvals*`, approval card in the OSA rail / HUD /
+Agent chat, typed + spoken yes/no. Needs `toolbox token agenticos` stored once (see
+`docs/toolbox-approvals.md`). Not yet: grants UI beyond 5/10 min, approval history view.
+
 ## Repos view — git repo/branch status through ToolBox 🟧 IN PROGRESS (backend 2026-12-06)
 
 Tony's `repo-status` report inside AgenticOS, fetched through the ToolBox MCP

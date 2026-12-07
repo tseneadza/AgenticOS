@@ -35,11 +35,15 @@
  *   onOpen   — click handler for the orb (jump to the Agent view)
  *   onBrief  — async handler for the "Brief me" button (POSTs
  *              /api/osa/briefing upstream); button hidden if omitted
+ *   toolbox  — ToolBox approvals (useToolboxApprovals result); renders an
+ *              approval card section above the feed while one is open.
+ *              Omitted/null on the Agent view (the card is inline there).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { get, post } from "../api";
 import OSAOrb from "./OSAOrb";
+import { ToolboxApprovalList } from "./ToolboxApprovalCard";
 
 // Keep the feed bounded — the sidecar ring buffer holds ~50; we show the
 // freshest RAIL_FEED_MAX regardless of how many the caller accumulated.
@@ -212,6 +216,7 @@ export default function OSARail({
   events = [],
   onOpen,
   onBrief,
+  toolbox = null,
 }) {
   // Brief-me-now in-flight guard — one request at a time; errors release the
   // button and stay otherwise silent (sidecar down ≡ the bridge's behavior).
@@ -329,6 +334,16 @@ export default function OSARail({
       </section>
 
       {/* — Future blocks (e.g. vitals) drop in here as more rail-sections. — */}
+
+      {/* — ToolBox approval card(s): shown only while one is open (or just
+            answered, for the outcome line). The sidecar holds the hash. — */}
+      {toolbox && (toolbox.approvals.length > 0 || toolbox.notice) && (
+        <section className="rail-section" data-testid="rail-toolbox">
+          <div className="rail-head">Approval</div>
+          <ToolboxApprovalList compact items={toolbox.approvals} notice={toolbox.notice}
+            onAnswer={toolbox.answer} onPresented={toolbox.presented} />
+        </section>
+      )}
 
       {/* — Proactive feed: downs / recoveries / briefings from the shared
             /api/osa/events poll. — */}
