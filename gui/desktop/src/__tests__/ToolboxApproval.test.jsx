@@ -193,3 +193,69 @@ describe("Agent chat shows the approval inline", () => {
     await waitFor(() => expect(answer).toHaveBeenCalledWith("A1", "deny", undefined));
   });
 });
+
+describe("Touch ID confirming (2026-12-07)", () => {
+  const C = { ...A, state: "confirming" };
+
+  it("shows the warning badge, disables every button and hides the countdown", () => {
+    render(<ToolboxApprovalCard approval={C} now={NOW} onAnswer={vi.fn()} onPresented={vi.fn()} />);
+    expect(screen.getByTestId("tbx-confirming").textContent).toBe("Waiting for Touch ID…");
+    expect(screen.queryByTestId("tbx-count")).toBeNull();
+    for (const label of ["Approve", "Deny", "5 min", "10 min"]) expect(screen.getByText(label).disabled).toBe(true);
+  });
+
+  it("is not shown as expired when the deadline passes while waiting", () => {
+    render(<ToolboxApprovalCard approval={{ ...C, deadline: 1_000_000 - 30 }} now={NOW} onAnswer={vi.fn()} onPresented={vi.fn()} />);
+    expect(screen.getByTestId("tbx-confirming")).toBeTruthy();
+    expect(screen.queryByText("expired")).toBeNull();
+  });
+
+  it("a pending card has no badge", () => {
+    render(<ToolboxApprovalCard approval={A} now={NOW} onAnswer={vi.fn()} onPresented={vi.fn()} />);
+    expect(screen.queryByTestId("tbx-confirming")).toBeNull();
+  });
+});
+
+describe("useToolboxApprovals with Touch ID", () => {
+  let polls;
+  beforeEach(() => {
+    polls = [{ approvals: [A], status: {}, closed: [] }];
+    global.fetch = vi.fn((url, opts) => {
+      if (opts?.method === "POST")
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(url.includes("presented") ? { ok: true } : globalThis.__answer) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(polls[0]) });
+    });
+  });
+  afterEach(() => { delete global.fetch; delete globalThis.__answer; vi.restoreAllMocks(); });
+
+  async function approveThenFinish(closed) {
+    let api;
+    const { rerender } = render(<Probe onReady={(t) => { api = t; }} refreshKey={0} />);
+    await screen.findByTestId("tbx-card");
+    globalThis.__answer = { ok: true, outcome: "confirming", text: "Waiting for Touch ID… Touch the sensor to confirm." };
+    await act(async () => { await api.answer("A1", "approve"); });
+    // The card stays, waiting.
+    expect(screen.getByTestId("tbx-confirming")).toBeTruthy();
+    expect(screen.getByText("Approve").disabled).toBe(true);
+    // ToolBox resolves it: the next poll no longer lists the card.
+    polls = [{ approvals: [], status: {}, closed }];
+    rerender(<Probe onReady={(t) => { api = t; }} refreshKey={1} />);
+    await waitFor(() => expect(screen.queryByTestId("tbx-card")).toBeNull());
+  }
+
+  it("approve -> Waiting for Touch ID… -> Approved.", async () => {
+    await approveThenFinish([{ id: "A1", state: "approved", text: "Approved." }]);
+    await waitFor(() => expect(screen.getByTestId("tbx-notice").textContent).toBe("Approved."));
+  });
+
+  it("approve -> Waiting for Touch ID… -> Touch ID cancelled — not run.", async () => {
+    await approveThenFinish([{ id: "A1", state: "unconfirmed", reason: "touch_id_cancelled", text: "Touch ID cancelled — not run." }]);
+    await waitFor(() => expect(screen.getByTestId("tbx-notice").textContent).toBe("Touch ID cancelled — not run."));
+  });
+
+  it("a dashboard-started confirming shows on the card from the poll", async () => {
+    polls = [{ approvals: [{ ...A, state: "confirming" }], status: {}, closed: [] }];
+    render(<Probe onReady={() => {}} />);
+    expect(await screen.findByTestId("tbx-confirming")).toBeTruthy();
+  });
+});

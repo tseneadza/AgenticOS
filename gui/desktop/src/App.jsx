@@ -1935,7 +1935,8 @@ export default function App() {
       }
       if (evt.type === "APPROVAL_REQUIRED" || evt.type === "APPROVAL_RESOLVED")
         setApprovalKey((k) => k + 1);           // immediate re-fetch
-      if (evt.type === "TOOLBOX_APPROVAL" || evt.type === "TOOLBOX_APPROVAL_RESOLVED")
+      if (evt.type === "TOOLBOX_APPROVAL" || evt.type === "TOOLBOX_APPROVAL_CONFIRMING"
+          || evt.type === "TOOLBOX_APPROVAL_RESOLVED")
         setToolboxKey((k) => k + 1);
       if (evt.type === "RUN_STARTED" && evt.run_id) {
         osaRunsRef.current.add(evt.run_id);          // 14f: run underway

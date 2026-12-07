@@ -28,9 +28,11 @@ from gui.sidecar.routes import api_toolbox_approvals
 class FakeListener:
     last = None
 
-    def __init__(self, token, base_url=None, on_approval=None, on_resolved=None, on_status=None):
+    def __init__(self, token, base_url=None, on_approval=None, on_resolved=None, on_status=None,
+                 on_confirming=None):
         self.token, self.base_url = token, base_url
         self.on_approval, self.on_resolved, self.on_status = on_approval, on_resolved, on_status
+        self.on_confirming = on_confirming
         self.answers: list[tuple] = []
         self.presented_ids: list[str] = []
         self.result = "ok"
@@ -373,3 +375,101 @@ def test_live_osa_confirm_wins_over_toolbox_approval(mgr, monkeypatch):
     finally:
         api_osa.clear_pending("t2")
     assert FakeListener.last.answers == []
+
+
+# --------------------------------------------------------------------------- #
+# Touch ID: an approve is "confirming" until ToolBox's resolved event
+# --------------------------------------------------------------------------- #
+def _confirming(mgr):
+    FakeListener.last.on_approval(approval())
+    FakeListener.last.result = "confirming"
+    return mgr.answer("A1", "approve")
+
+
+def test_approve_is_confirming_not_approved(mgr, events):
+    r = _confirming(mgr)
+    assert r["outcome"] == "confirming" and "Waiting for Touch ID…" in r["text"]
+    [p] = mgr.pending()
+    assert p["id"] == "A1" and p["state"] == "confirming"          # card stays
+    assert "text_hash" not in p
+    assert ("TOOLBOX_APPROVAL_CONFIRMING", {"approval_id": "A1"}) in events
+    assert mgr.spoken[-1] == "Touch the sensor to confirm."
+    assert not [e for e in events if e[0] == "TOOLBOX_APPROVAL_RESOLVED"]
+
+
+def test_confirming_then_approved(mgr, events):
+    _confirming(mgr)
+    mgr.spoken.clear()
+    FakeListener.last.on_resolved({"id": "A1", "state": "approved", "via": "app"})
+    assert mgr.pending() == []
+    [c] = mgr.recently_closed()
+    assert c["state"] == "approved" and c["text"] == "Approved."
+    assert mgr.spoken == ["Approved."]
+    assert ("TOOLBOX_APPROVAL_RESOLVED", {"approval_id": "A1", "state": "approved", "text": "Approved."}) in events
+
+
+@pytest.mark.parametrize("reason,text", [
+    ("touch_id_cancelled", "Touch ID cancelled — not run."),
+    ("touch_id_failed", "Touch ID failed — not run."),
+    ("touch_id_timeout", "Touch ID timed out — not run."),
+    ("touch_id_unavailable", "Touch ID unavailable — not run."),
+    ("could_not_confirm", "Couldn't confirm with Touch ID — not run."),
+    ("audit_log_unavailable", "ToolBox couldn't write its audit log — not run."),
+])
+def test_confirming_then_unconfirmed_is_never_approved(mgr, reason, text):
+    _confirming(mgr)
+    mgr.spoken.clear()
+    FakeListener.last.on_resolved({"id": "A1", "state": "unconfirmed", "reason": reason})
+    [c] = mgr.recently_closed()
+    assert c["text"] == text and "Approved" not in c["text"]
+    assert mgr.spoken == [text]
+
+
+def test_confirming_event_from_dashboard_marks_the_card(mgr, events):
+    FakeListener.last.on_approval(approval())
+    FakeListener.last.on_confirming({"id": "A1", "state": "confirming"})
+    assert mgr.pending()[0]["state"] == "confirming"
+    FakeListener.last.on_confirming({"id": "A1", "state": "confirming"})   # replay: once
+    assert [e for e in events if e[0] == "TOOLBOX_APPROVAL_CONFIRMING"] == [
+        ("TOOLBOX_APPROVAL_CONFIRMING", {"approval_id": "A1"})]
+
+
+def test_no_second_answer_while_confirming(mgr):
+    _confirming(mgr)
+    n = len(FakeListener.last.answers)
+    assert mgr.answer("A1", "deny")["outcome"] == "confirming"
+    assert len(FakeListener.last.answers) == n
+
+
+def test_busy_keeps_the_card(mgr):
+    FakeListener.last.on_approval(approval())
+    FakeListener.last.result = "busy"
+    r = mgr.answer("A1", "approve")
+    assert r["outcome"] == "busy" and mgr.pending()[0]["state"] == "pending"
+
+
+def test_chat_yes_reports_waiting_for_touch_id(mgr):
+    FakeListener.last.on_approval(approval())
+    mgr.presented("A1")
+    FakeListener.last.result = "confirming"
+    reply = mgr.handle_reply("yes", "text")
+    assert "Waiting for Touch ID…" in reply and "Touch the sensor" in reply
+    assert mgr.handle_reply("yes", "voice") == reply          # still waiting; no second answer
+    assert len(FakeListener.last.answers) == 1
+    assert FakeListener.last.answers[0][4] == "text"
+
+
+def test_route_confirming_is_ok_and_closed_listed(mgr, client):
+    c = client
+    FakeListener.last.on_approval(approval())
+    FakeListener.last.result = "confirming"
+    r = c.post("/api/toolbox/approvals/A1", json={"decision": "approve"}).json()
+    assert r["ok"] is True and r["outcome"] == "confirming"
+    assert c.get("/api/toolbox/approvals").json()["approvals"][0]["state"] == "confirming"
+    FakeListener.last.on_resolved({"id": "A1", "state": "unconfirmed", "reason": "touch_id_cancelled"})
+    d = c.get("/api/toolbox/approvals").json()
+    assert d["approvals"] == [] and d["closed"][0]["text"] == "Touch ID cancelled — not run."
+
+
+def test_start_passes_on_confirming(mgr):
+    assert callable(FakeListener.last.on_confirming)

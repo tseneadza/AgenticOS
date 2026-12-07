@@ -38,12 +38,28 @@ log = logging.getLogger("agenticos.toolbox_approvals")
 
 # Fields the GUI may see. ``text_hash`` and ``schema`` deliberately absent.
 _PUBLIC = ("id", "app", "agent", "server", "tool", "message", "created", "deadline",
-           "max_deadline", "grantable", "presented_at")
+           "max_deadline", "grantable", "presented_at", "state")
 
 GRANT_CHOICES = (5, 10)
 REREAD_MAX_WORDS = 6  # a short unclear reply is re-asked; longer chat is a normal turn
 
+WAITING_TOUCH_ID = "Waiting for Touch ID…"
+CONFIRM_SPOKEN = "Touch the sensor to confirm."
+CLOSED_KEEP_S = 30.0  # how long the GUI can still read why a card went away
+
+# Why a yes that Touch ID didn't confirm did not run (ToolBox reason codes).
+UNCONFIRMED_TEXT = {
+    "touch_id_cancelled": "Touch ID cancelled — not run.",
+    "touch_id_failed": "Touch ID failed — not run.",
+    "touch_id_timeout": "Touch ID timed out — not run.",
+    "touch_id_unavailable": "Touch ID unavailable — not run.",
+    "could_not_confirm": "Couldn't confirm with Touch ID — not run.",
+    "audit_log_unavailable": "ToolBox couldn't write its audit log — not run.",
+}
+
 OUTCOME_TEXT = {
+    "confirming": WAITING_TOUCH_ID + " " + CONFIRM_SPOKEN,
+    "busy": "ToolBox is busy right now. Try again in a moment.",
     "approved": "Approved.",
     "denied": "Denied.",
     "too_late": "Too late: it was declined.",
@@ -56,7 +72,9 @@ OUTCOME_TEXT = {
 
 
 def _public(rec: dict) -> dict:
-    return {k: rec.get(k) for k in _PUBLIC}
+    out = {k: rec.get(k) for k in _PUBLIC}
+    out["state"] = rec.get("state") or "pending"   # pending | confirming
+    return out
 
 
 class ToolboxApprovals:
@@ -72,6 +90,7 @@ class ToolboxApprovals:
         self._connected = False
         self._error: str | None = None
         self._presented_local: set[str] = set()
+        self._closed: dict[str, dict] = {}   # id -> {state, reason, text, at}: why a card went away
 
     # ------------------------------------------------------------------ #
     # lifecycle
@@ -93,6 +112,7 @@ class ToolboxApprovals:
                 on_approval=self._on_approval,
                 on_resolved=self._on_resolved,
                 on_status=self._on_status,
+                on_confirming=self._on_confirming,
             )
             self._listener = listener
             listener.start()
@@ -112,6 +132,7 @@ class ToolboxApprovals:
         with self._lock:
             self._items.clear()
             self._presented_local.clear()
+            self._closed.clear()
         self._connected = False
 
     def status(self) -> dict:
@@ -146,15 +167,65 @@ class ToolboxApprovals:
                     tool=rec.get("tool"))
         self._speak_approval(rec)
 
-    def _on_resolved(self, e: dict) -> None:
-        self._drop(e["id"], e.get("state") or "resolved")
+    def _on_confirming(self, a: dict) -> None:
+        """Someone approved (here or on the dashboard); Touch ID is up on the Mac."""
+        self._mark_confirming(a["id"])
 
-    def _drop(self, approval_id: str, state: str) -> None:
+    def _mark_confirming(self, approval_id: str) -> bool:
+        with self._lock:
+            rec = self._items.get(approval_id)
+            if rec is None or rec.get("state") == "confirming":
+                return False
+            rec["state"] = "confirming"
+        bus.publish("TOOLBOX_APPROVAL_CONFIRMING", approval_id=approval_id)
+        return True
+
+    def _on_resolved(self, e: dict) -> None:
+        self._drop(e["id"], e.get("state") or "resolved", reason=e.get("reason"))
+
+    def _drop(self, approval_id: str, state: str, reason: str | None = None) -> None:
         with self._lock:
             gone = self._items.pop(approval_id, None)
             self._presented_local.discard(approval_id)
+            was_confirming = bool(gone and gone.get("state") == "confirming")
+            if gone is not None and was_confirming:
+                text = self._final_text(state, reason)
+                now = time.time()
+                self._closed[approval_id] = {"id": approval_id, "state": state, "reason": reason,
+                                             "text": text, "at": now}
+                for k in [k for k, v in self._closed.items() if now - v["at"] > CLOSED_KEEP_S]:
+                    self._closed.pop(k, None)
         if gone is not None:
-            bus.publish("TOOLBOX_APPROVAL_RESOLVED", approval_id=approval_id, state=state)
+            extra = ({"reason": reason} if reason else {}) | ({"text": text} if was_confirming else {})
+            bus.publish("TOOLBOX_APPROVAL_RESOLVED", approval_id=approval_id, state=state, **extra)
+            if was_confirming:
+                self._say(text)
+
+    @staticmethod
+    def _final_text(state: str, reason: str | None) -> str:
+        """What a yes that waited on Touch ID turned into. Truthful: only
+        ``approved`` says approved."""
+        if state == "approved":
+            return OUTCOME_TEXT["approved"]
+        if state == "unconfirmed":
+            return UNCONFIRMED_TEXT.get(str(reason), "Touch ID didn't confirm it — not run.")
+        if state == "denied":
+            return OUTCOME_TEXT["denied"]
+        return "Not approved: it ended before Touch ID confirmed it."
+
+    def recently_closed(self) -> list[dict]:
+        """Approvals that left while waiting on Touch ID (the GUI shows ``text``)."""
+        now = time.time()
+        with self._lock:
+            return [dict(v) for v in self._closed.values() if now - v["at"] <= CLOSED_KEEP_S]
+
+    def _say(self, text: str) -> None:
+        try:
+            speak = self._speaker or _default_speaker()
+            if speak is not None:
+                speak(text)
+        except Exception:  # noqa: BLE001 — voice is a garnish
+            log.debug("could not speak", exc_info=True)
 
     # ------------------------------------------------------------------ #
     # voice
@@ -209,10 +280,17 @@ class ToolboxApprovals:
             rec = self._items.get(approval_id)
         if rec is None or self._listener is None:
             return self._outcome("unknown")
+        if rec.get("state") == "confirming":
+            return self._outcome("confirming")   # Touch ID is up; ToolBox would 409 another answer
         grant = grant_minutes if (decision == "approve" and rec.get("grantable")
                                   and grant_minutes in GRANT_CHOICES) else None
         res = self._listener.answer(approval_id, decision, rec["text_hash"],
                                     grant_minutes=grant, via_hint=via_hint)
+        if res == "confirming":
+            # An approve is not final: Touch ID is up. The resolved event decides.
+            self._mark_confirming(approval_id)
+            self._say(CONFIRM_SPOKEN)
+            return self._outcome("confirming")
         if res == "ok":
             self._drop(approval_id, "approved" if decision == "approve" else "denied")
             return self._outcome("approved" if decision == "approve" else "denied")
@@ -233,8 +311,11 @@ class ToolboxApprovals:
         from toolbox_approvals import parse_yes_no
 
         with self._lock:
-            open_ = [r for r in self._items.values() if r["id"] in self._presented_local]
+            shown = [r for r in self._items.values() if r["id"] in self._presented_local]
+        open_ = [r for r in shown if r.get("state") != "confirming"]
         if not open_:
+            if shown and parse_yes_no(text or "") != "unclear":
+                return self._outcome("confirming")["text"]   # already answered; Touch ID is up
             return None
         decision = parse_yes_no(text or "")
         if decision == "unclear":

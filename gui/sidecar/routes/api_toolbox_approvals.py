@@ -6,6 +6,8 @@
 - POST /api/toolbox/approvals/reconnect       re-read the token, restart the listener
 
 The GUI never sends or sees ``text_hash``; the store answers with its own.
+An approve returns ``outcome: "confirming"`` (ToolBox shows Touch ID); the final
+result arrives via GET ``closed`` / the TOOLBOX_APPROVAL_RESOLVED bus event.
 Answers always return 200 ``{ok, outcome, text}`` (too_late / conflict are
 outcomes, not errors) so the card can show the sentence as is.
 """
@@ -29,7 +31,8 @@ class ToolboxDecision(BaseModel):
 @router.get("/api/toolbox/approvals")
 def list_toolbox_approvals() -> dict:
     """Open ToolBox approvals (no hashes) plus channel status."""
-    return {"approvals": manager.pending(), "status": manager.status()}
+    return {"approvals": manager.pending(), "status": manager.status(),
+            "closed": manager.recently_closed()}
 
 
 @router.post("/api/toolbox/approvals/reconnect")
@@ -47,7 +50,9 @@ def answer_toolbox_approval(approval_id: str, body: ToolboxDecision) -> dict:
             body.decision != "approve" or body.grant_minutes not in GRANT_CHOICES):
         raise HTTPException(400, "grant_minutes must be 5 or 10, with approve")
     res = manager.answer(approval_id, body.decision, grant_minutes=body.grant_minutes)
-    return {"ok": res["outcome"] in ("approved", "denied"), **res}
+    # "confirming" = an approve was taken and Touch ID is up; the result comes
+    # later (the card keeps showing "Waiting for Touch ID…").
+    return {"ok": res["outcome"] in ("approved", "denied", "confirming"), **res}
 
 
 @router.post("/api/toolbox/approvals/{approval_id}/presented")

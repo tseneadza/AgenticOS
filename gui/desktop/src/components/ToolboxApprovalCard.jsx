@@ -14,9 +14,12 @@
  * - "allow 5 / 10 min" approves AND asks ToolBox to auto-approve the identical
  *   request for that long; shown only when the approval is `grantable`.
  * - Theme tokens only (conventions rule 1); classes are tbx-* prefixed.
+ * - After Approve, ToolBox shows Touch ID on the Mac: `approval.state` becomes
+ *   "confirming". The card shows a warning "Waiting for Touch ID…" badge, the
+ *   buttons are off, and the countdown is hidden (the yes is already taken).
  *
  * Props:
- *   approval   { id, server, tool, message, deadline (unix s), grantable, app }
+ *   approval   { id, server, tool, message, deadline (unix s), grantable, app, state }
  *   onAnswer   (id, "approve"|"deny", grantMinutes?) => Promise
  *   onPresented (id) => void
  *   compact    tighter spacing (HUD / rail)
@@ -47,14 +50,15 @@ export default function ToolboxApprovalCard({ approval, onAnswer, onPresented, c
 
   const nowMs = now ?? tick;
   const left = Math.ceil(Number(approval.deadline) - nowMs / 1000);
-  const expired = Number.isFinite(left) && left <= 0;
+  const confirming = approval.state === "confirming";
+  const expired = !confirming && Number.isFinite(left) && left <= 0;
 
   const act = async (decision, grant) => {
     if (busy) return;
     setBusy(true);
     try { await onAnswer?.(approval.id, decision, grant); } finally { setBusy(false); }
   };
-  const off = busy || expired;
+  const off = busy || expired || confirming;
 
   return (
     <div className={`tbx-card${compact ? " tbx-compact" : ""}`} data-testid="tbx-card" role="group"
@@ -62,10 +66,14 @@ export default function ToolboxApprovalCard({ approval, onAnswer, onPresented, c
       <style>{styles}</style>
       <div className="tbx-head">
         <span className="tbx-title">{approval.server} · {approval.tool}</span>
-        <span className={`tbx-count${left <= 10 ? " tbx-low" : ""}`} data-testid="tbx-count"
-              title="Time left; ToolBox declines at zero">
-          {expired ? "expired" : fmtCountdown(approval.deadline, nowMs)}
-        </span>
+        {confirming ? (
+          <span className="tbx-wait" data-testid="tbx-confirming" role="status">Waiting for Touch ID…</span>
+        ) : (
+          <span className={`tbx-count${left <= 10 ? " tbx-low" : ""}`} data-testid="tbx-count"
+                title="Time left; ToolBox declines at zero">
+            {expired ? "expired" : fmtCountdown(approval.deadline, nowMs)}
+          </span>
+        )}
       </div>
       <pre className="tbx-text" data-testid="tbx-text">{approval.message}</pre>
       <div className="tbx-actions">
@@ -136,5 +144,6 @@ const styles = `
 .tbx-link:hover:not(:disabled) { border-color: var(--accent); }
 .tbx-link:disabled { opacity: .5; cursor: default; }
 .tbx-hint { flex-basis: 100%; font-size: 10px; }
+.tbx-wait { font-size: 11px; font-weight: 700; color: var(--yellow); border: 1px solid var(--yellow); border-radius: var(--radius-sm); padding: 1px 8px; white-space: nowrap; }
 .tbx-notice { font-size: 12px; color: var(--yellow); padding: 4px 2px; }
 `;
