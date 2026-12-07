@@ -10,6 +10,7 @@
     "enabled": true,
     "entry": "gui/sidecar/app.py",
     "port": 5130,
+    "sidecar_name": "osa",
     "framework": "fastapi",
     "venv": ".venv",
     "command": [
