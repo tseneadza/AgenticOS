@@ -27,10 +27,14 @@ branched from where?), shareable with Fritz, Rigel and OSA.
 - **Restart the sidecar + rebuild the app** to see Repos live (sidecar runs old code):
   `agentic-gui install` (or the usual restart), then
   `cd gui/desktop && npm run tauri -- build --debug --bundles app`. Visual pass across the 8 themes pending.
-- **mcp-servers contacts (feature/contacts-and-unread) NOT merged** — security review FAILED:
-  recipient re-check skipped for contacts.call with no mode (pin key '' vs 'facetime');
-  "WILL NOT SEND" prompt can still send when nothing was pinned; prompt spoofable via
-  newlines (mcp_core.py). Fixtures contain real-looking personal numbers. Awaiting Tony's go to fix.
+- **mcp-servers contacts MERGED 2026-12-06 (`4d3489c`)** after six independent security
+  reviews (the sixth PASSED): per-prompt approval tokens, pinned recipients and updates,
+  strict ASCII handles (`_handles.py`), quoted prompts, `system_mcp.deny_capabilities` +
+  `@capability(delegates=...)`, hardened `dev.git_push`. osa-system 503 passed,
+  agentic-dev 23. ToolBox re-imported (osa-system 40 tools). The contacts AppleScript
+  writes were never run for real: do one real `contacts.add` / `update` to confirm.
+  Open lows: `deny_capabilities` names must match exactly (no warning on typos);
+  update label changes show only under Arguments; previews can block while reading Contacts.
 - Leftovers: `chroma_backfill.py` still indexes ~/Brain2; OSA vault lacks `00 - Raw` /
   `06 - Archive` for brain2_agent; `filesystem_tool.write_file` passes approved=True (pre-existing).
 
