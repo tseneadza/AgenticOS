@@ -12,7 +12,8 @@
  * - The card tells the sidecar it was presented once, on mount (ToolBox then
  *   extends the deadline, capped). It never sends a hash.
  * - "allow 5 / 10 min" approves AND asks ToolBox to auto-approve the identical
- *   request for that long; shown only when the approval is `grantable`.
+ *   request for that long; shown only when the approval is `grantable` (never for
+ *   an ambiguous "one of N concurrent calls" approval, which has no tool).
  * - Theme tokens only (conventions rule 1); classes are tbx-* prefixed.
  * - After Approve, ToolBox shows Touch ID on the Mac: `approval.state` becomes
  *   "confirming". The card shows a warning "Waiting for Touch ID…" badge, the
@@ -31,6 +32,13 @@ export function fmtCountdown(deadline, nowMs = Date.now()) {
   const s = Math.max(0, Math.ceil(Number(deadline) - nowMs / 1000));
   if (!Number.isFinite(s)) return "";
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** What asked. One of N concurrent calls has no tool: "server (one of N concurrent calls)", never "server · ". */
+export function approvalTarget(a) {
+  const server = a?.server || "ToolBox";
+  if (a?.ambiguous) return `${server} (one of ${a.ambiguous} concurrent calls)`;
+  return a?.tool ? `${server} · ${a.tool}` : server;
 }
 
 export default function ToolboxApprovalCard({ approval, onAnswer, onPresented, compact = false, now }) {
@@ -62,10 +70,10 @@ export default function ToolboxApprovalCard({ approval, onAnswer, onPresented, c
 
   return (
     <div className={`tbx-card${compact ? " tbx-compact" : ""}`} data-testid="tbx-card" role="group"
-         aria-label={`Approval: ${approval.server} ${approval.tool}`}>
+         aria-label={`Approval: ${approvalTarget(approval)}`}>
       <style>{styles}</style>
       <div className="tbx-head">
-        <span className="tbx-title">{approval.server} · {approval.tool}</span>
+        <span className="tbx-title">{approvalTarget(approval)}</span>
         {confirming ? (
           <span className="tbx-wait" data-testid="tbx-confirming" role="status">Waiting for Touch ID…</span>
         ) : (
@@ -80,7 +88,7 @@ export default function ToolboxApprovalCard({ approval, onAnswer, onPresented, c
         <button className="btn approve" disabled={off} onClick={() => act("approve")}>Approve</button>
         <button className="btn deny" disabled={off} onClick={() => act("deny")}>Deny</button>
       </div>
-      {approval.grantable && (
+      {approval.grantable && !approval.ambiguous && !!approval.tool && (
         <div className="tbx-grant">
           <span>allow</span>
           <button className="tbx-link" disabled={off} onClick={() => act("approve", 5)}>5 min</button>

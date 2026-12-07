@@ -54,6 +54,24 @@ describe("ToolboxApprovalCard", () => {
     await waitFor(() => expect(onAnswer).toHaveBeenLastCalledWith("A1", "approve", 10));
   });
 
+  it("an ambiguous approval shows the server and 'one of N concurrent calls', never an empty tool", () => {
+    const amb = { ...A, tool: "", ambiguous: 3, grantable: true };
+    const { container } = render(<ToolboxApprovalCard approval={amb} now={NOW} onAnswer={vi.fn()} onPresented={vi.fn()} />);
+    expect(screen.getByText("osa-system (one of 3 concurrent calls)")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/undefined|osa-system ·/);
+    expect(screen.getByTestId("tbx-card").getAttribute("aria-label")).toBe("Approval: osa-system (one of 3 concurrent calls)");
+    // no grant even though the record said grantable
+    expect(screen.queryByText("5 min")).toBeNull();
+    expect(screen.queryByText("10 min")).toBeNull();
+    expect(screen.getByText("Approve")).toBeTruthy();
+  });
+
+  it("an empty tool without ambiguity shows just the server and offers no grant", () => {
+    render(<ToolboxApprovalCard approval={{ ...A, tool: "" }} now={NOW} onAnswer={vi.fn()} onPresented={vi.fn()} />);
+    expect(screen.getByText("osa-system")).toBeTruthy();
+    expect(screen.queryByText("5 min")).toBeNull();
+  });
+
   it("hides the allow-for-N-minutes choice when not grantable", () => {
     render(<ToolboxApprovalCard approval={{ ...A, grantable: false }} now={NOW} onAnswer={vi.fn()} onPresented={vi.fn()} />);
     expect(screen.queryByText("5 min")).toBeNull();
@@ -139,6 +157,16 @@ describe("useToolboxApprovals", () => {
     await act(async () => { await api.answer("A1", "approve"); });
     expect(screen.getByTestId("tbx-card")).toBeTruthy();
     expect(screen.getByTestId("tbx-notice").textContent).toMatch(/changed/);
+  });
+
+  it("a 429 keeps the card and shows 'Too many requests — try again in N seconds'", async () => {
+    let api;
+    render(<Probe onReady={(t) => { api = t; }} />);
+    await screen.findByTestId("tbx-card");
+    globalThis.__answer = { ok: false, outcome: "busy", retry_after: 7, text: "Too many requests — try again in 7 seconds." };
+    await act(async () => { await api.answer("A1", "approve"); });
+    expect(screen.getByTestId("tbx-card")).toBeTruthy();                       // still pending
+    expect(screen.getByTestId("tbx-notice").textContent).toBe("Too many requests — try again in 7 seconds.");
   });
 
   it("closes the card when another window answers (next poll / refresh)", async () => {

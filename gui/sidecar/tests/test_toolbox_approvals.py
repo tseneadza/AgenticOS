@@ -413,6 +413,7 @@ def test_confirming_then_approved(mgr, events):
     ("touch_id_failed", "Touch ID failed — not run."),
     ("touch_id_timeout", "Touch ID timed out — not run."),
     ("touch_id_unavailable", "Touch ID unavailable — not run."),
+    ("touch_id_busy", "Not approved — another Touch ID request was in progress."),
     ("could_not_confirm", "Couldn't confirm with Touch ID — not run."),
     ("audit_log_unavailable", "ToolBox couldn't write its audit log — not run."),
 ])
@@ -473,3 +474,96 @@ def test_route_confirming_is_ok_and_closed_listed(mgr, client):
 
 def test_start_passes_on_confirming(mgr):
     assert callable(FakeListener.last.on_confirming)
+
+
+# --------------------------------------------------------------------------- #
+# ambiguous approvals, 429 retry_after (ToolBox 5b23d53)
+# --------------------------------------------------------------------------- #
+def ambiguous(aid="M1", n=3, **kw):
+    kw = {"grantable": False, "target": f"osa-system (one of {n} concurrent calls)", **kw}
+    return approval(aid, tool="", ambiguous=n, **kw)
+
+
+def test_ambiguous_shows_server_and_count_with_no_tool_and_no_grant(mgr):
+    FakeListener.last.on_approval(ambiguous())
+    [p] = mgr.pending()
+    assert p["target"] == "osa-system (one of 3 concurrent calls)"
+    assert p["ambiguous"] == 3 and p["tool"] == "" and p["grantable"] is False
+    assert "undefined" not in str(p) and "None" not in p["target"]
+
+
+def test_ambiguous_is_never_grantable_even_if_the_record_says_so(mgr):
+    FakeListener.last.on_approval(ambiguous("M2", 2, grantable=True))
+    assert mgr.pending()[0]["grantable"] is False
+    mgr.answer("M2", "approve", grant_minutes=5)
+    assert FakeListener.last.answers[-1][3] is None      # no grant sent to ToolBox
+
+
+def test_no_tool_without_ambiguity_has_a_plain_target_and_no_grant(mgr):
+    FakeListener.last.on_approval(approval("M3", tool=""))
+    [p] = mgr.pending()
+    assert p["target"] == "osa-system" and p["grantable"] is False
+
+
+def test_normal_approval_keeps_its_grant_and_target(mgr):
+    FakeListener.last.on_approval(approval("M4"))
+    [p] = mgr.pending()
+    assert p["target"] == "osa-system · contacts.add" and p["grantable"] is True and p["ambiguous"] is None
+    mgr.answer("M4", "approve", grant_minutes=10)
+    assert FakeListener.last.answers[-1][3] == 10
+
+
+def test_ambiguous_is_spoken_as_server_one_of_n_calls(mgr):
+    FakeListener.last.on_approval(ambiguous("M5", 4))
+    said = mgr.spoken[0]
+    assert "osa-system (one of 4 concurrent calls)" in said and "None" not in said and "undefined" not in said
+
+
+def test_busy_429_says_how_long_and_keeps_the_approval_pending(mgr):
+    FakeListener.last.on_approval(approval())
+    FakeListener.last.result, FakeListener.last.retry_after = "busy", 7
+    r = mgr.answer("A1", "approve")
+    assert r["outcome"] == "busy" and r["retry_after"] == 7
+    assert r["text"] == "Too many requests — try again in 7 seconds."
+    assert mgr.pending()[0]["state"] == "pending"
+
+
+def test_busy_text_forms():
+    assert tba.busy_text(1) == "Too many requests — try again in 1 second."
+    assert tba.busy_text(2.1) == "Too many requests — try again in 3 seconds."
+    assert tba.busy_text(None) == "Too many requests — try again in a moment."
+
+
+def test_busy_route_is_not_ok_and_carries_the_sentence(mgr, client):
+    FakeListener.last.on_approval(approval())
+    FakeListener.last.result, FakeListener.last.retry_after = "busy", 5
+    r = client.post("/api/toolbox/approvals/A1", json={"decision": "approve"}).json()
+    assert r["ok"] is False and r["text"] == "Too many requests — try again in 5 seconds."
+
+
+def test_retry_aware_listener_reads_retry_after_from_a_real_429():
+    import http.server
+    import threading
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            body = b'{"error": "too fast", "retry_after": 6}'
+            self.send_response(429)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    from toolbox_approvals import ApprovalListener
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        lst = tba.retry_aware(ApprovalListener)("tbx_x", base_url="http://127.0.0.1:%d" % srv.server_port)
+        assert lst.answer("id1", "approve", "h", via_hint="click") == "busy"
+        assert lst.retry_after == 6
+    finally:
+        srv.shutdown()
