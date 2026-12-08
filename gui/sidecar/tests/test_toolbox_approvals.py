@@ -36,6 +36,7 @@ class FakeListener:
         self.answers: list[tuple] = []
         self.presented_ids: list[str] = []
         self.result = "ok"
+        self.retry_after = None
         self.started = self.stopped = False
         FakeListener.last = self
 
@@ -49,6 +50,10 @@ class FakeListener:
     def answer(self, approval_id, decision, text_hash, grant_minutes=None, via_hint=None):
         self.answers.append((approval_id, decision, text_hash, grant_minutes, via_hint))
         return self.result
+
+    def answer_detail(self, *a, **k):
+        res = self.answer(*a, **k)
+        return res, (self.retry_after if res == "busy" else None)
 
     def presented(self, approval_id):
         self.presented_ids.append(approval_id)
@@ -541,7 +546,7 @@ def test_busy_route_is_not_ok_and_carries_the_sentence(mgr, client):
     assert r["ok"] is False and r["text"] == "Too many requests — try again in 5 seconds."
 
 
-def test_retry_aware_listener_reads_retry_after_from_a_real_429():
+def test_library_listener_reads_retry_after_from_a_real_429():
     import http.server
     import threading
 
@@ -562,8 +567,7 @@ def test_retry_aware_listener_reads_retry_after_from_a_real_429():
     srv = http.server.HTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        lst = tba.retry_aware(ApprovalListener)("tbx_x", base_url="http://127.0.0.1:%d" % srv.server_port)
-        assert lst.answer("id1", "approve", "h", via_hint="click") == "busy"
-        assert lst.retry_after == 6
+        lst = ApprovalListener("tbx_x", base_url="http://127.0.0.1:%d" % srv.server_port)
+        assert lst.answer_detail("id1", "approve", "h", via_hint="click") == ("busy", 6.0)
     finally:
         srv.shutdown()

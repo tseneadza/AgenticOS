@@ -26,13 +26,10 @@ Safety rules (the point of the module):
 """
 from __future__ import annotations
 
-import http.client
-import json
 import logging
 import math
 import threading
 import time
-import urllib.parse
 from typing import Any, Callable
 
 from core import toolbox_client
@@ -96,47 +93,6 @@ def display_target(rec: dict) -> str:
     return f"{server} · {tool}" if tool else server
 
 
-def retry_aware(base: type) -> type:
-    """``base`` (the library's ApprovalListener) that also keeps the 429 body's
-    ``retry_after`` (toolbox_approvals 0.2.0 only returns "busy"). Read it right
-    after ``answer()`` as ``listener.retry_after``."""
-    codes = {200: "ok", 202: "confirming", 410: "too_late", 409: "conflict", 422: "mismatch",
-             403: "forbidden", 401: "forbidden", 429: "busy"}
-
-    class RetryAware(base):  # type: ignore[misc, valid-type]
-        _tl = threading.local()
-
-        @property
-        def retry_after(self):
-            return getattr(self._tl, "value", None)
-
-        def _post(self, path, body):
-            self._tl.value = None
-            u = urllib.parse.urlsplit(self.base_url)
-            conn = http.client.HTTPConnection(u.hostname or "127.0.0.1", u.port or 80,
-                                              timeout=self.request_timeout_s)
-            try:
-                conn.request("POST", path, body=json.dumps(body).encode("utf-8"),
-                             headers={"Authorization": "Bearer " + self.token,
-                                      "Content-Type": "application/json"})
-                resp = conn.getresponse()
-                raw, status = resp.read(4000), resp.status
-                if status == 429:
-                    try:
-                        value = json.loads(raw.decode("utf-8", "replace")).get("retry_after")
-                    except (ValueError, AttributeError):
-                        value = None
-                    self._tl.value = value if value is not None else resp.getheader("Retry-After")
-            except (OSError, http.client.HTTPException) as e:
-                log.warning("ToolBox approval request failed: %s", e)
-                return "error"
-            finally:
-                conn.close()
-            return codes.get(status, "error")
-
-    return RetryAware
-
-
 def _public(rec: dict) -> dict:
     out = {k: rec.get(k) for k in _PUBLIC}
     out["state"] = rec.get("state") or "pending"   # pending | confirming
@@ -176,7 +132,7 @@ class ToolboxApprovals:
             factory = self._factory
             if factory is None:
                 from toolbox_approvals import ApprovalListener
-                factory = retry_aware(ApprovalListener)
+                factory = ApprovalListener
             listener = factory(
                 info["token"],
                 base_url=toolbox_client.base_url(),
@@ -359,8 +315,8 @@ class ToolboxApprovals:
             return self._outcome("confirming")   # Touch ID is up; ToolBox would 409 another answer
         grant = grant_minutes if (decision == "approve" and rec.get("grantable") and not rec.get("ambiguous")
                                   and rec.get("tool") and grant_minutes in GRANT_CHOICES) else None
-        res = self._listener.answer(approval_id, decision, rec["text_hash"],
-                                    grant_minutes=grant, via_hint=via_hint)
+        res, retry_after = self._listener.answer_detail(approval_id, decision, rec["text_hash"],
+                                                        grant_minutes=grant, via_hint=via_hint)
         if res == "confirming":
             # An approve is not final: Touch ID is up. The resolved event decides.
             self._mark_confirming(approval_id)
@@ -373,7 +329,7 @@ class ToolboxApprovals:
             self._drop(approval_id, res)
         if res == "busy":
             # 429: the approval stays pending; say how long ToolBox wants us to wait.
-            return self._outcome("busy", retry_after=getattr(self._listener, "retry_after", None))
+            return self._outcome("busy", retry_after=retry_after)
         return self._outcome(res)
 
     @staticmethod
