@@ -1,3 +1,16 @@
+## 2026-12-13 — Retire the Brain2 workflow schedules
+
+Brain2 is archived (it lives read-only in `~/tonys-neural-vault-v2/Archive/`), so the two
+workflows that processed it no longer run on a schedule.
+
+- **`config/workflows.yaml`**: `process-raw-notes` (was 21:00) and `research-learning-notes`
+  (was 22:00) lose their `schedule:`; both stay `manual: true`. `core.scheduler install` and
+  the sidecar's APScheduler fallback no longer pick them up.
+- Their launchd plists (`com.agentcos.workflow.process-raw-notes`,
+  `com.agentcos.workflow.research-learning-notes`) were booted out and moved to
+  `~/Library/LaunchAgents.retired/` on 2026-12-13. `morning-briefing` is unchanged.
+- Vault processing now belongs to the vault-lifecycle project (`memctl` in the v2 vault).
+
 ## 2026-12-06 — Repos backend: repo-status through ToolBox (API, OSA tool, briefing line)
 
 Tony's decision: AgenticOS gets git repo/branch status **through ToolBox** (his MCP

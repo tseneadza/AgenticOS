@@ -38,7 +38,8 @@ workflows:
   process-raw-notes:
     description: "Classify and file all notes in Brain2/00 - Raw/"
     trigger:
-      schedule: "0 21 * * *"    # 9pm daily
+      # schedule removed 2026-12-13: Brain2 is archived; vault processing moved to
+      # memctl in ~/tonys-neural-vault-v2 (vault-lifecycle project). Manual only.
       manual: true
     steps:
       - id: scan_raw
@@ -57,7 +58,7 @@ workflows:
   research-learning-notes:
     description: "Research and complete Brain2/02 - Learning/ notes with status: processing"
     trigger:
-      schedule: "0 22 * * *"    # 10pm daily
+      # schedule removed 2026-12-13: Brain2 is archived (see process-raw-notes). Manual only.
       manual: true
     steps:
       - id: scan_learning
