@@ -78,6 +78,12 @@ loaded the plists, `agentic-os run process-raw-notes` classified and
 moved a raw note, and `agentic-os run save-session` wrote a session
 report to `04 - Reflections/`. Signed off by Tony.
 
+**2026-12-13: schedules retired.** Brain2 is archived (read-only in
+`~/tonys-neural-vault-v2/Archive/`). `process-raw-notes` and
+`research-learning-notes` are manual-only now; their plists moved to
+`~/Library/LaunchAgents.retired/`. Vault processing belongs to the
+vault-lifecycle project (`memctl` in the v2 vault).
+
 Open question resolved: `ANTHROPIC_API_KEY` delivered via plist `EnvironmentVariables`
 key; persisted to `~/.agentic-os/env.yaml` (chmod 600) on `scheduler install`.
 
