@@ -24,3 +24,9 @@ langchain-ollama>=0.2   # talks to a local Ollama service on :11434 (optional)
 # The adapters in core/llm.py import these lazily, so the OS runs without them.
 # langchain-openai>=0.2        # provider: openai_compatible (OpenAI, Groq, OpenRouter, DeepSeek, Mistral, xAI, vLLM, LM Studio, …)
 # langchain-google-genai>=2.0  # provider: google (Gemini)
+
+# ToolBox approval channel client (stdlib-only, not on PyPI) — lets OSA receive
+# the approvals ToolBox brokers for gated tools (gui/sidecar/toolbox_approvals.py).
+# Without it the sidecar still boots; the approval listener just stays off.
+# Install from the ToolBox checkout:  pip install -e ~/Codehome/ToolBox/clients/python
+# toolbox-approvals>=0.1

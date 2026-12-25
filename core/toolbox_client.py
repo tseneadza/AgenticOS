@@ -48,6 +48,12 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8795
 LAUNCH_LABEL = "dev.toolbox.service"
 
+# App token for ToolBox's approval channel (ToolBox docs/APPROVALS.md). Minted
+# with ``toolbox token agenticos`` and stored OUTSIDE git: the env var wins,
+# else this 0600 file (same ~/.agentic-os/ home as .env and shell.sock).
+TOKEN_ENV = "AGENTICOS_TOOLBOX_TOKEN"
+TOKEN_FILE = Path.home() / ".agentic-os" / "toolbox_token"
+
 # Phrases ToolBox's app gate uses when it refuses a client (ToolBox
 # src/toolbox/core.py app_gate): "ToolBox is waiting for you to allow <name>"
 # and, for nameless clients, "... can't let it in while new apps must ask
@@ -80,6 +86,35 @@ class ToolCallResult:
 # --------------------------------------------------------------------------- #
 def _toolbox_home() -> Path:
     return Path(os.getenv("TOOLBOX_HOME", str(Path.home() / ".toolbox"))).expanduser()
+
+
+def token_info() -> dict:
+    """Where AgenticOS's ToolBox app token comes from. Never returns the token
+    text in anything meant for display: ``{token, source, warning}`` where
+    ``source`` is ``"env"``, ``"file"`` or ``None`` (no token set)."""
+    env = (os.getenv(TOKEN_ENV) or "").strip()
+    if env:
+        return {"token": env, "source": "env", "warning": None}
+    try:
+        path = Path(os.getenv("AGENTICOS_TOOLBOX_TOKEN_FILE") or TOKEN_FILE).expanduser()
+        text = path.read_text().strip()
+        if text:
+            loose = path.stat().st_mode & 0o077
+            return {"token": text, "source": "file",
+                    "warning": f"{path} is readable by others; run chmod 600 on it." if loose else None}
+    except OSError:
+        pass
+    return {"token": None, "source": None, "warning": None}
+
+
+def toolbox_token() -> str | None:
+    """The app token, or None when none is set."""
+    return token_info()["token"]
+
+
+def _auth_headers() -> dict[str, str]:
+    tok = toolbox_token()
+    return {"Authorization": f"Bearer {tok}"} if tok else {}
 
 
 def _plist_path() -> Path:
@@ -220,7 +255,8 @@ async def _call_async(url: str, tool: str, arguments: dict, timeout: float) -> A
     from mcp.client.streamable_http import streamable_http_client
     from mcp.shared._httpx_utils import create_mcp_http_client
 
-    http = create_mcp_http_client(timeout=httpx.Timeout(min(timeout, 30.0), read=timeout))
+    http = create_mcp_http_client(headers=_auth_headers() or None,
+                                  timeout=httpx.Timeout(min(timeout, 30.0), read=timeout))
     async with http:
         async with streamable_http_client(url + "/mcp", http_client=http) as streams:
             read, write = streams[0], streams[1]

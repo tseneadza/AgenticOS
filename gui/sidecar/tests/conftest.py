@@ -99,6 +99,9 @@ def _isolate_toolbox(monkeypatch):
     down = {"running": False, "url": "http://127.0.0.1:8795", "reason": "not_running",
             "detail": "ToolBox isn't running (test isolation).", "can_start": False}
     monkeypatch.setattr(tbc, "status", lambda timeout=2: dict(down))
+    # No real approval token / listener in any test (the user's env or ~/.agentic-os).
+    monkeypatch.delenv("AGENTICOS_TOOLBOX_TOKEN", raising=False)
+    monkeypatch.setenv("AGENTICOS_TOOLBOX_TOKEN_FILE", "/nonexistent/agenticos_toolbox_token")
     monkeypatch.setattr(tbc, "start", lambda wait_s=10: {
         "started": False, "running": False, "detail": "test isolation"})
     monkeypatch.setattr(tbc, "call_tool", lambda tool, arguments=None, timeout=30: tbc.ToolCallResult(

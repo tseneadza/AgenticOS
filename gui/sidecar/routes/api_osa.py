@@ -393,6 +393,22 @@ class OSAChat(BaseModel):
 
     message: str
     thread_id: str | None = None
+    source: str | None = None  # "voice" when the voice pipeline posts the turn
+
+
+def _toolbox_approval_reply(message: str, thread_id: str, source: str | None) -> str | None:
+    """A typed or spoken yes/no for an open ToolBox approval (None = normal turn).
+
+    Skipped while OSA's own destructive-action confirm is live on this thread,
+    so one "yes" can never answer both. Never raises."""
+    try:
+        if get_pending(thread_id) is not None:
+            return None
+        from gui.sidecar.toolbox_approvals import manager
+
+        return manager.handle_reply(message, source or "text")
+    except Exception:  # noqa: BLE001 — never break chat over approvals
+        return None
 
 
 def _extract_text(content) -> str:
@@ -516,6 +532,17 @@ def osa_chat(body: OSAChat) -> dict:
     osa_proactive.note_chat_turn()
 
     thread_id = body.thread_id or f"osa-{uuid.uuid4().hex[:10]}"
+
+    # ToolBox approval answered in chat/voice? No LLM turn needed.
+    _tb = _toolbox_approval_reply(message, thread_id, body.source)
+    if _tb is not None:
+        _maybe_speak_reply(_tb)
+        return {
+            "reply": _tb, "thread_id": thread_id, "model": None, "route": "default",
+            "pinned_model": None, "escalated": False, "ollama_ready": False,
+            "tool_trace": [], "awaiting_confirm": False, "pending_action": None,
+            "confirmed": False, "toolbox_approval": True,
+        }
 
     # Decision #9: warm Ollama once on first OSA use (best-effort, cached).
     ollama_ready = osa_agent.warm_ollama()
@@ -1185,6 +1212,22 @@ async def osa_chat_ws(ws: WebSocket) -> None:
             return
 
         osa_proactive.note_chat_turn()
+
+        if resume_val is None:
+            _tbm = _toolbox_approval_reply(
+                message, thread_id or "", req.get("source"))
+            if _tbm is not None:
+                _maybe_speak_reply(_tbm)
+                tid = thread_id or f"osa-{uuid.uuid4().hex[:10]}"
+                await ws.send_json({"type": "start", "thread_id": tid, "model": None,
+                                    "route": "default", "pinned_model": None,
+                                    "escalated": False})
+                await ws.send_json({"type": "final", "reply": _tbm, "thread_id": tid,
+                                    "model": None, "route": "default",
+                                    "pinned_model": None, "escalated": False,
+                                    "tool_trace": [], "confirmed": False,
+                                    "toolbox_approval": True})
+                return
 
         if resume_val is not None:
             # Fresh-socket resume: rebuild the interrupted turn's agent. State
