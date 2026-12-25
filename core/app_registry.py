@@ -132,6 +132,9 @@ def _parse_app_json(path: Path) -> dict | None:
         "app_path": app_path,
         "start_command": command,
         "expected_port": expected_port,
+        # app.json "active": false marks an app that claims its port but runs no
+        # server of its own (e.g. a view served by another app). Default: active.
+        "active": raw.get("active", True) is not False,
         "venv": venv_abs,
         "agent": raw.get("agent"),
         "scripts": raw.get("scripts") or [],
