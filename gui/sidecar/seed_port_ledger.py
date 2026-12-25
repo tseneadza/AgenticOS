@@ -37,6 +37,18 @@ SERVICE_PORTS: list[tuple[int, str, str]] = [
     (12434, "ollama-local", "OSA local brain — Ollama server (curated instance, tool-capable models); settings.yaml agent.ollama_base_url"),
     (8795, "toolbox", "ToolBox MCP gateway — shared service and dashboard (http://toolbox:8795/, /mcp for agents); ~/Codehome/ToolBox, launchd dev.toolbox.service"),
     (8796, "toolbox-gmail-auth", "ToolBox Gmail server (workspace-mcp) — Google sign-in callback, only listening during a login"),
+    (80, "toolbox-redirect", "http://toolbox/ -> http://toolbox:8795/ (loopback only; launchd dev.toolbox.redirect)"),
+    (1425, "rigel-desktop-dev", "Rigel desktop Vite dev server (Tauri devUrl); rigel/desktop/vite.config.js"),
+    (1426, "rigel-desktop-hmr", "Rigel desktop Vite hot-reload socket, only when a dev host is set"),
+    (3306, "mysql", "MySQL 9.4 (Oracle, launchd com.oracle.oss.mysql.mysqld) — agenticos and toolbox schemas"),
+    (33060, "mysql-x", "MySQL X Plugin port, opened by the same MySQL server"),
+    (4173, "gods-eye-view", "God's Eye View app and API (~/fritz/gods-eye-view, launchd com.fritz.gods-eye-view); its MCP server calls http://localhost:4173"),
+    (5432, "postgresql", "PostgreSQL 16 (Homebrew, launchd homebrew.mxcl.postgresql@16)"),
+    (6789, "hammerspoon", "Hammerspoon HTTP API for desktop control (~/.hammerspoon/init.lua)"),
+    (8790, "fritz-ai-visualizer", "Fritz ai-visualizer — HUD faces (~/fritz/ai-visualizer)"),
+    (8791, "fritz-backtalk", "Fritz backtalk voice service (~/fritz/backtalk)"),
+    (8794, "fritz-barehands", "Fritz barehands board (~/fritz/barehands, launchd com.fritz.barehands)"),
+    (11434, "ollama-app", "Ollama desktop app — default Ollama port (separate from the curated OSA instance on 12434)"),
 ]
 
 DOC_PATH = Path.home() / "Codehome" / "hub" / "docs" / "PORT_ASSIGNMENTS.md"
