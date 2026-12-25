@@ -42,17 +42,35 @@ SERVICE_PORTS: list[tuple[int, str, str]] = [
 DOC_PATH = Path.home() / "Codehome" / "hub" / "docs" / "PORT_ASSIGNMENTS.md"
 
 
-def _registry_ports() -> tuple[dict[int, str], dict[int, list[str]]]:
-    """Return ({port: app_id}, {port: [app_ids]} for conflicts) from the live registry."""
+def _registry_listing() -> list[tuple[int, str, bool]]:
+    """Return (port, app_id, active) for every registry app that claims a port.
+
+    ``active`` comes from app.json ``"active"`` (default true). An inactive app
+    claims its port but runs no server of its own (e.g. BrainScanner, a view on
+    the AgenticOS sidecar's 5130), so it is listed in the doc but never counted
+    as a claim, a conflict, or a ledger row.
+    """
     from core import app_registry
 
-    claims: dict[int, list[str]] = defaultdict(list)
+    rows: list[tuple[int, str, bool]] = []
     for a in app_registry.get_all():
         get = (lambda k, a=a: a.get(k) if isinstance(a, dict) else getattr(a, k, None))
         app_id = get("id") or get("app_id") or get("name")
         port = get("expected_port") or get("port")
         if app_id and port:
-            claims[int(port)].append(str(app_id))
+            rows.append((int(port), str(app_id), get("active") is not False))
+    return rows
+
+
+def _registry_ports() -> tuple[dict[int, str], dict[int, list[str]]]:
+    """Return ({port: app_id}, {port: [app_ids]} for conflicts) from the live registry.
+
+    Only active apps are considered.
+    """
+    claims: dict[int, list[str]] = defaultdict(list)
+    for port, app_id, active in _registry_listing():
+        if active:
+            claims[port].append(app_id)
 
     clean = {p: ids[0] for p, ids in claims.items() if len(ids) == 1}
     conflicts = {p: ids for p, ids in claims.items() if len(ids) > 1}
@@ -117,7 +135,7 @@ def seed(session=None) -> dict:
 
 def generate_doc(path: Path = DOC_PATH) -> str:
     """Regenerate PORT_ASSIGNMENTS.md from the live registry. Returns the text."""
-    registry, conflicts = _registry_ports()
+    _, conflicts = _registry_ports()
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     lines = [
@@ -143,11 +161,11 @@ def generate_doc(path: Path = DOC_PATH) -> str:
         "",
         "## App ports (from the live registry)",
         "",
-        "| Port | App |",
-        "|------|-----|",
+        "| Port | App | Active |",
+        "|------|-----|--------|",
     ]
-    for port, app_id in sorted(registry.items()):
-        lines.append(f"| {port} | {app_id} |")
+    for port, app_id, active in sorted(_registry_listing()):
+        lines.append(f"| {port} | {app_id} | {'Yes' if active else 'No'} |")
 
     if conflicts:
         lines += ["", "## ⚠ CONFLICTS — fix these app.json files", ""]
